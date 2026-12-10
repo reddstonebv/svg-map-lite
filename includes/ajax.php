@@ -1045,6 +1045,9 @@ function svgml_ajax_birdview_save() {
     foreach ( [ 'planCorners', 'photoCorners', 'photoRoofCorners', 'boxes', 'covers' ] as $key ) {
         $clean[ $key ] = ( isset( $project[ $key ] ) && is_array( $project[ $key ] ) ) ? $project[ $key ] : [];
     }
+    // Uitsnede: [x, y, breedte, hoogte] in foto-pixels, of geen.
+    $clean['crop'] = ( isset( $project['crop'] ) && is_array( $project['crop'] ) && 4 === count( $project['crop'] ) )
+        ? array_map( 'floatval', array_values( $project['crop'] ) ) : null;
     $old_images = [];
     foreach ( [ 'plan', 'photo' ] as $kind ) {
         $meta_key = $kind . '_attachment_id';

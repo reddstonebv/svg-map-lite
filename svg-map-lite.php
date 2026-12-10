@@ -5,7 +5,7 @@
  * Description: Interactieve kaart plugin. Upload een afbeelding of SVG, teken polygonen,
  *              koppel ze aan een JSON feed, en toon data in een info-panel.
  *              Ondersteunt meerdere kaarten per site.
- * Version:     2.8.2
+ * Version:     2.8.3
  * Author:      REDDSTONE
  * Author URI:  https://reddstone.nl
  * License:     GPL v2 or later
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────────────────────────────────────
-define( 'SVGML_VERSION', '2.8.2' );
+define( 'SVGML_VERSION', '2.8.3' );
 define( 'SVGML_PATH',    plugin_dir_path( __FILE__ ) );
 define( 'SVGML_URL',     plugin_dir_url( __FILE__ ) );
 
@@ -350,10 +350,23 @@ function svgml_render_overview_page() {
                     $poly_count = 0;
                     $thumb_url  = '';
 
-                    // Count polygons and get first layer thumbnail
+                    // Birdview-kaart: de foto als thumbnail. De SVG zelf kan in een <img>
+                    // de losse foto niet laden, en de foto heeft een echte 'medium'-maat.
+                    $card_source = get_post_meta( $map_id, '_svgml_source_type', true ) ?: 'image';
+                    if ( 'svg' === $card_source ) {
+                        $bv_projects = get_post_meta( $map_id, '_svgml_birdview_projects', true );
+                        $bv_svg_id   = (int) get_post_meta( $map_id, '_svgml_svg_attachment_id', true );
+                        if ( is_array( $bv_projects ) && ! empty( $bv_projects[ $bv_svg_id ]['photo_attachment_id'] ) ) {
+                            $thumb_url = wp_get_attachment_image_url( (int) $bv_projects[ $bv_svg_id ]['photo_attachment_id'], 'medium' );
+                        }
+                    }
+
+                    // Count polygons and get first layer thumbnail. Een SVG-kaart (bijv. een
+                    // kopie van een afbeeldingskaart) kan nog oude afbeeldingslagen hebben;
+                    // die gebruiken we dan niet als thumbnail.
                     foreach ( $layers as $layer ) {
                         $poly_count += count( $layer['polygons'] ?? [] );
-                        if ( empty( $thumb_url ) && ! empty( $layer['image_attachment_id'] ) ) {
+                        if ( 'svg' !== $card_source && empty( $thumb_url ) && ! empty( $layer['image_attachment_id'] ) ) {
                             $thumb_url = wp_get_attachment_image_url( $layer['image_attachment_id'], 'medium' );
                         }
                     }

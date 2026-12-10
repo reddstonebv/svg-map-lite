@@ -521,8 +521,17 @@ function svgml_render_settings_page( $map_id ) {
                                        value="<?php echo esc_attr( $svg_attachment_id ); ?>">
 
                                 <!-- Preview van de huidig geselecteerde SVG -->
+                                <?php
+                                // Een birdview-SVG verwijst naar een losse foto. Een SVG in een <img>
+                                // mag van de browser geen andere bestanden laden (dan zie je een
+                                // kapot-plaatje-icoon), in een <object> wel.
+                                $bv_projects = get_post_meta( $map_id, '_svgml_birdview_projects', true );
+                                $is_birdview = is_array( $bv_projects ) && $svg_attachment_id && isset( $bv_projects[ (int) $svg_attachment_id ] );
+                                ?>
                                 <div id="svgml-svg-preview" class="svgml-svg-preview">
-                                    <?php if ( $svg_url ) : ?>
+                                    <?php if ( $svg_url && $is_birdview ) : ?>
+                                        <object type="image/svg+xml" data="<?php echo esc_url( $svg_url ); ?>" style="width:100%; height:100%; pointer-events:none;" aria-label="Huidig geselecteerde SVG"></object>
+                                    <?php elseif ( $svg_url ) : ?>
                                         <img src="<?php echo esc_url( $svg_url ); ?>" alt="Huidig geselecteerde SVG">
                                     <?php else : ?>
                                         <div class="svgml-no-svg">
