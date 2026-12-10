@@ -43,8 +43,9 @@ function svgml_render_birdview_page( $map_id ) {
     $photo_url = ! empty( $project['photo_attachment_id'] ) ? wp_get_attachment_url( (int) $project['photo_attachment_id'] ) : '';
 
     // ?embed=1 zet de tool in embed-modus; de versie voorkomt een oude versie uit de browsercache.
+    // draft=map{ID}: sleutel waaronder de tool tussentijds werk in deze browser bewaart.
     $tool_url = add_query_arg(
-        [ 'embed' => 1, 'v' => SVGML_VERSION ],
+        [ 'embed' => 1, 'v' => SVGML_VERSION, 'draft' => 'map' . $map_id ],
         SVGML_URL . 'assets/birdview/index.html'
     );
     $base_url = admin_url( 'admin.php?page=svgml-birdview&map_id=' . $map_id );
@@ -94,8 +95,13 @@ function svgml_render_birdview_page( $map_id ) {
             api().setProject(
                 <?php echo wp_json_encode( (object) $project ); ?>,
                 <?php echo wp_json_encode( $plan_url ?: '' ); ?>,
-                <?php echo wp_json_encode( $photo_url ?: '' ); ?>
-            );
+                <?php echo wp_json_encode( $photo_url ?: '' ); ?>,
+                editAtt
+            ).then(function(restored) {
+                if (restored) {
+                    $status.text('Je niet-opgeslagen werk van de vorige keer is teruggezet. Klik "Gebruik deze SVG" om het in de kaart te zetten.');
+                }
+            });
         }
         frame.addEventListener('load', init);
         init();
@@ -132,7 +138,7 @@ function svgml_render_birdview_page( $map_id ) {
                     return;
                 }
                 var d = res.data;
-                api().markSaved();
+                api().markSaved(d.att_id);
                 api().resetAsLayer();
 
                 // Vanaf nu bewerk je de SVG die net is opgeslagen.
@@ -173,10 +179,6 @@ function svgml_render_birdview_page( $map_id ) {
             if ((e.ctrlKey || e.metaKey) && e.key === 's') saveFromHeader(e);
         });
 
-        // Waarschuwen bij weggaan met niet-opgeslagen wijzigingen.
-        window.addEventListener('beforeunload', function(e) {
-            if (api() && api().isDirty()) { e.preventDefault(); e.returnValue = ''; }
-        });
     });
     </script>
     <?php

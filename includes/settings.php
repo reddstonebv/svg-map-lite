@@ -532,7 +532,20 @@ function svgml_render_settings_page( $map_id ) {
                                     <?php endif; ?>
                                 </div>
 
+                                <?php
+                                // Is deze SVG met de Birdview maker gemaakt? Dan staat er een
+                                // project voor in '_svgml_birdview_projects' en tonen we een
+                                // knop om hem daar verder te bewerken.
+                                $birdview_projects = get_post_meta( $map_id, '_svgml_birdview_projects', true );
+                                if ( ! is_array( $birdview_projects ) ) $birdview_projects = [];
+                                $birdview_link = function( $att_id ) use ( $birdview_projects, $map_id ) {
+                                    if ( ! $att_id || ! isset( $birdview_projects[ $att_id ] ) ) return '';
+                                    $url = admin_url( 'admin.php?page=svgml-birdview&map_id=' . $map_id . '&bv=' . (int) $att_id );
+                                    return '<a href="' . esc_url( $url ) . '" class="button svgml-birdview-edit">Bewerk in Birdview maker</a>';
+                                };
+                                ?>
                                 <div class="svgml-upload-buttons">
+                                    <?php echo $birdview_link( (int) $svg_attachment_id ); ?>
                                     <button type="button" id="svgml-upload-btn" class="button button-secondary">
                                         <span class="dashicons dashicons-upload"></span>
                                         <?php echo $svg_url ? 'SVG wijzigen' : 'SVG selecteren'; ?>
@@ -587,6 +600,7 @@ function svgml_render_settings_page( $map_id ) {
                                        placeholder="Naam van de laag"
                                        value="<?php echo esc_attr( $extra_layer['name'] ?? '' ); ?>">
                                 <span class="svgml-svg-layer-file"><?php echo esc_html( $extra_file ); ?></span>
+                                <?php echo $birdview_link( $extra_att ); ?>
                                 <button type="button" class="button svgml-svg-layer-pick">SVG kiezen</button>
                                 <button type="button" class="button button-link-delete svgml-svg-layer-remove">Laag verwijderen</button>
                             </div>

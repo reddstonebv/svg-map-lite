@@ -478,6 +478,25 @@
 // localStorage/IndexedDB van de browser, zodat kaarten niet door elkaar lopen.
 const EMBED = new URLSearchParams(location.search).has('embed');
 if (EMBED) document.body.classList.add('embed');
+// Concept: in embed-modus bewaren we elke wijziging ook in déze browser
+// (localStorage + IndexedDB voor afbeeldingen), per kaart. Verlaat je de tab
+// zonder "Gebruik deze SVG", dan komt het werk terug bij de volgende keer.
+const DRAFT = EMBED ? (new URLSearchParams(location.search).get('draft') || '') : '';
+const DRAFT_KEY = 'boxmapper.draft.' + DRAFT;
+function writeDraft(){
+  if (!DRAFT) return;
+  try {
+    localStorage.setItem(DRAFT_KEY, JSON.stringify({ bv: state.draftBv || 0, project: {
+      planCorners: state.planCorners, photoCorners: state.photoCorners,
+      photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers } }));
+  } catch(e){ console.warn('draft', e); }
+}
+function clearDraft(){
+  if (!DRAFT) return;
+  try { localStorage.removeItem(DRAFT_KEY); } catch(e){}
+  idbDel(DRAFT_KEY + ':plan').catch(()=>{});
+  idbDel(DRAFT_KEY + ':photo').catch(()=>{});
+}
 
 // =============================================================
 // State
@@ -515,6 +534,11 @@ function loadImageFile(file, target){
   r.onload = e => {
     const img = new Image();
     img.onload = () => {
+      // Hoeken alleen wissen als er al een afbeelding stond met andere afmetingen.
+      // Na het laden van een .json (nog geen afbeelding) of bij dezelfde maten
+      // blijven ze staan; ze zijn altijd nog te verslepen.
+      const prev = state[target];
+      const resized = !!prev && (prev.naturalWidth !== img.naturalWidth || prev.naturalHeight !== img.naturalHeight);
       state[target] = img;
       const cv = target==='planImg' ? cvPlan : cvPhoto;
       const empty = document.getElementById(target==='planImg'?'planEmpty':'photoEmpty');
@@ -522,14 +546,15 @@ function loadImageFile(file, target){
       cv.width = img.naturalWidth; cv.height = img.naturalHeight;
       empty.style.display = 'none';
       info.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
-      if (target==='planImg') { state.planCorners = []; state.zoomPlan = 'fit'; state.panPlan = {x:0,y:0}; }
-      else                    { state.photoCorners = []; state.zoomPhoto = 'fit'; state.panPhoto = {x:0,y:0}; }
+      if (target==='planImg') { if (resized) state.planCorners = []; state.zoomPlan = 'fit'; state.panPlan = {x:0,y:0}; }
+      else                    { if (resized){ state.photoCorners = []; state.photoRoofCorners = []; } state.zoomPhoto = 'fit'; state.panPhoto = {x:0,y:0}; }
       applyZoom(target==='planImg' ? 'plan' : 'photo');
       updateStep();
       drawAll();
       saveLS();
       state[target + 'Changed'] = true; // embed: deze afbeelding moet opnieuw geüpload worden
       if (!EMBED) idbSet(target==='planImg' ? 'planSrc' : 'photoSrc', e.target.result).catch(err=>console.warn('idb',err));
+      else if (DRAFT) idbSet(DRAFT_KEY + (target==='planImg' ? ':plan' : ':photo'), e.target.result).catch(err=>console.warn('idb',err));
     };
     img.src = e.target.result;
   };
@@ -922,6 +947,7 @@ document.getElementById('undoCorner').onclick = () => {
 document.getElementById('clearBoxes').onclick = () => { if (confirm('Alle vlakken wissen?')) { state.boxes=[]; renderBoxList(); updateStep(); drawAll(); saveLS(); } };
 document.getElementById('clearAll').onclick = () => {
   if (!confirm('ALLES wissen? Plattegrond, foto, hoeken én vlakken.')) return;
+  clearDraft(); // embed: ook het concept in deze browser weg
   state.planImg = null; state.photoImg = null;
   state.covers = []; state.coverPts = [];
   state.planCorners = []; state.photoCorners = []; state.photoRoofCorners = [];
@@ -1338,7 +1364,7 @@ async function idbDel(key){ const db = await idbOpen(); return new Promise((res,
 
 const LS_KEY = 'boxmapper.project.v3';
 function saveLS(){
-  if (EMBED){ state.dirty = true; return; } // embed: opslaan gaat via de plugin
+  if (EMBED){ state.dirty = true; writeDraft(); return; } // embed: opslaan gaat via de plugin
   const data = { planCorners: state.planCorners, photoCorners: state.photoCorners, photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers };
   try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch(e){ console.warn('saveLS', e); }
 }
@@ -1580,8 +1606,24 @@ function imageToDataUrl(img){
 }
 window.boxmapperEmbed = {
   // Project inladen dat de plugin bij de kaart bewaard heeft.
-  setProject(p, planUrl, photoUrl){
+  // bv = de SVG (attachment ID) die geopend wordt, 0 = nieuw. Staat er in deze
+  // browser een concept van dezelfde birdview, dan gaat dat voor. Geeft een
+  // Promise terug met true als er een concept is hersteld.
+  async setProject(p, planUrl, photoUrl, bv){
     p = p || {};
+    state.draftBv = bv || 0;
+    let restored = false;
+    if (DRAFT){
+      let d = null;
+      try { d = JSON.parse(localStorage.getItem(DRAFT_KEY) || 'null'); } catch(e){}
+      if (d && d.bv === state.draftBv && d.project){
+        p = d.project; restored = true;
+        const dPlan  = await idbGet(DRAFT_KEY + ':plan').catch(()=>null);
+        const dPhoto = await idbGet(DRAFT_KEY + ':photo').catch(()=>null);
+        if (dPlan)  { planUrl  = dPlan;  state.planImgChanged  = true; }
+        if (dPhoto) { photoUrl = dPhoto; state.photoImgChanged = true; }
+      }
+    }
     state.planCorners = p.planCorners || [];
     state.photoCorners = p.photoCorners || [];
     state.photoRoofCorners = p.photoRoofCorners || [];
@@ -1602,10 +1644,10 @@ window.boxmapperEmbed = {
       img.onerror = res;
       img.src = url;
     });
-    return Promise.all([load(planUrl, 'planImg'), load(photoUrl, 'photoImg')]).then(()=>{
-      state.dirty = false;
-      renderBoxList(); updateStep(); drawAll();
-    });
+    await Promise.all([load(planUrl, 'planImg'), load(photoUrl, 'photoImg')]);
+    state.dirty = restored;
+    renderBoxList(); updateStep(); drawAll();
+    return restored;
   },
   getProject(){
     return { planCorners: state.planCorners, photoCorners: state.photoCorners,
@@ -1619,7 +1661,8 @@ window.boxmapperEmbed = {
       photo: state.photoImgChanged && state.photoImg ? imageToDataUrl(state.photoImg) : '',
     };
   },
-  markSaved(){ state.planImgChanged = state.photoImgChanged = false; state.dirty = false; },
+  // Na opslaan: concept weg; vanaf nu hoort het werk bij birdview newBv.
+  markSaved(newBv){ state.planImgChanged = state.photoImgChanged = false; state.dirty = false; state.draftBv = newBv || 0; clearDraft(); },
   isDirty(){ return !!(state.dirty || state.planImgChanged || state.photoImgChanged); },
 };
 // "Gebruik deze SVG": de plugin zet hem in de kaart (vervangen of als nieuwe laag).
