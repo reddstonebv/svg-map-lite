@@ -121,8 +121,8 @@ function svgml_render_panel_builder_page( $map_id ) {
             // Manual-modus: elk blok zonder sleutel (nieuwe blokken, of blokken
             // die via de fallback-parallel-arrays-weg binnenkwamen) krijgt hier
             // zijn stabiele sleutel. Bestaande sleutels blijven ongemoeid. Dit is
-            // dezelfde gedeelde functie die ook door de importers in ajax.php en
-            // ai-assistant.php wordt aangeroepen — zie includes/manual-field-keys.php.
+            // dezelfde gedeelde functie die ook door de importer in ajax.php
+            // wordt aangeroepen — zie includes/manual-field-keys.php.
             if ( $is_manual ) {
                 $blocks = svgml_ensure_manual_block_keys( $blocks, $map_id );
             }

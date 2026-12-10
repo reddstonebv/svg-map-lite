@@ -770,3 +770,307 @@ function svgml_ajax_toggle_exclude() {
         'excluded' => $is_excluded,
     ] );
 }
+
+/**
+ * Hulpfunctie voor de Birdview maker: zet een afbeelding die als data-URL
+ * ("data:image/png;base64,....") binnenkomt als bijlage in de mediabibliotheek.
+ *
+ * @param  string $data_url  De data-URL uit de browser.
+ * @param  string $filename  Bestandsnaam zonder extensie.
+ * @return int|WP_Error      Het attachment ID, of een WP_Error met Nederlandse melding.
+ */
+function svgml_birdview_store_image( $data_url, $filename ) {
+    // Alleen png, jpeg en webp toestaan; de rest van de string moet geldige base64 zijn.
+    if ( ! preg_match( '#^data:image/(png|jpeg|webp);base64,(.+)$#s', $data_url, $m ) ) {
+        return new WP_Error( 'svgml_bad_image', 'Ongeldige afbeelding ontvangen.' );
+    }
+    $ext   = ( 'jpeg' === $m[1] ) ? 'jpg' : $m[1];
+    $bytes = base64_decode( $m[2], true ); // true = weiger ongeldige tekens
+    if ( false === $bytes || '' === $bytes ) {
+        return new WP_Error( 'svgml_bad_image', 'Afbeelding kon niet worden gelezen.' );
+    }
+
+    // wp_upload_bits() schrijft het bestand in de uploads-map (met unieke naam).
+    $upload = wp_upload_bits( $filename . '.' . $ext, null, $bytes );
+    if ( ! empty( $upload['error'] ) ) {
+        return new WP_Error( 'svgml_upload', $upload['error'] );
+    }
+
+    // Bijlage aanmaken zodat het bestand in de mediabibliotheek staat.
+    $att_id = wp_insert_attachment( [
+        'post_mime_type' => 'image/' . $m[1],
+        'post_title'     => $filename,
+        'post_status'    => 'inherit',
+    ], $upload['file'] );
+    if ( is_wp_error( $att_id ) || ! $att_id ) {
+        return new WP_Error( 'svgml_upload', 'Bijlage kon niet worden aangemaakt.' );
+    }
+
+    // Thumbnails en afmetingen laten genereren (functie zit in een admin-include).
+    require_once ABSPATH . 'wp-admin/includes/image.php';
+    wp_update_attachment_metadata( $att_id, wp_generate_attachment_metadata( $att_id, $upload['file'] ) );
+
+    return $att_id;
+}
+
+/**
+ * Hulpfunctie voor de Birdview maker: schrijft de SVG-tekst naar een bijlage.
+ * Met $att_id > 0 wordt dat bestaande bestand overschreven; met 0 komt er een
+ * nieuw bestand in de mediabibliotheek.
+ *
+ * @return int|WP_Error  Het attachment ID van de SVG.
+ */
+function svgml_birdview_write_svg( $att_id, $svg, $map_id ) {
+    $path = $att_id ? get_attached_file( $att_id ) : '';
+    if ( $path && file_exists( $path ) && 'image/svg+xml' === get_post_mime_type( $att_id ) ) {
+        if ( false === file_put_contents( $path, $svg ) ) {
+            return new WP_Error( 'svgml_write', 'SVG-bestand kon niet worden opgeslagen.' );
+        }
+        return $att_id;
+    }
+
+    $upload = wp_upload_bits( 'birdview-kaart-' . $map_id . '.svg', null, $svg );
+    if ( ! empty( $upload['error'] ) ) {
+        return new WP_Error( 'svgml_upload', $upload['error'] );
+    }
+    $new_id = wp_insert_attachment( [
+        'post_mime_type' => 'image/svg+xml',
+        'post_title'     => 'Birdview kaart ' . $map_id,
+        'post_status'    => 'inherit',
+    ], $upload['file'] );
+    if ( is_wp_error( $new_id ) || ! $new_id ) {
+        return new WP_Error( 'svgml_upload', 'SVG-bijlage kon niet worden aangemaakt.' );
+    }
+    return $new_id;
+}
+
+/**
+ * Leesbare naam van een birdview voor de keuzelijst in de tab: de laagnaam als
+ * de SVG een laag van de kaart is, anders "Hoofdafbeelding" of "Niet in gebruik".
+ */
+function svgml_birdview_label( $map_id, $att_id ) {
+    $layers = get_post_meta( $map_id, '_svgml_svg_layers', true );
+    if ( is_array( $layers ) && count( $layers ) >= 2 ) {
+        foreach ( $layers as $layer ) {
+            if ( (int) ( $layer['svg_attachment_id'] ?? 0 ) === (int) $att_id ) {
+                return $layer['name'] ?? ( 'Birdview ' . $att_id );
+            }
+        }
+        return 'Birdview ' . $att_id . ' (niet in gebruik)';
+    }
+    if ( (int) get_post_meta( $map_id, '_svgml_svg_attachment_id', true ) === (int) $att_id ) {
+        return 'Hoofdafbeelding';
+    }
+    return 'Birdview ' . $att_id . ' (niet in gebruik)';
+}
+
+/**
+ * AJAX: BIRDVIEW OPSLAAN IN KAART ("Gebruik deze SVG")
+ *
+ * Ontvangt vanuit de tab "Birdview maker" (includes/birdview.php):
+ *  - svg          de geëxporteerde SVG (tekst)
+ *  - project      JSON met hoeken, vlakken en afdekvlakken
+ *  - plan_image / photo_image  alleen als die afbeelding vervangen is (data-URL)
+ *  - edit_att     de SVG-bijlage die nu in de tool open staat (0 = nieuw)
+ *  - as_layer     '1' = als nieuwe laag (verdieping/viewpoint) toevoegen
+ *
+ * Per SVG-bijlage wordt een eigen project bewaard in de kaart-meta
+ * '_svgml_birdview_projects' ( attachment ID => project ), zodat elke laag
+ * later apart verder bewerkt kan worden.
+ *
+ * Drie situaties:
+ *  1. as_layer en de kaart heeft al een afbeelding → nieuwe SVG als extra laag.
+ *     Een kaart met één bestand wordt daarbij een kaart met lagen: het
+ *     bestaande bestand wordt "Laag 1".
+ *  2. edit_att is gezet → dat bestand wordt overschreven (de laag of de
+ *     hoofdafbeelding waar het bij hoort wordt bijgewerkt).
+ *  3. anders → nieuwe SVG wordt de hoofdafbeelding (kan niet bij een kaart met
+ *     lagen; dan moet je een laag kiezen of het vinkje aanzetten).
+ */
+add_action( 'wp_ajax_svgml_birdview_save', 'svgml_ajax_birdview_save' );
+
+function svgml_ajax_birdview_save() {
+    check_ajax_referer( 'svgml_admin_nonce', 'nonce' );
+
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_send_json_error( 'Geen rechten om dit uit te voeren.' );
+    }
+
+    $map_id = intval( $_POST['map_id'] ?? 0 );
+    if ( ! $map_id || 'svgml_map' !== get_post_type( $map_id ) ) {
+        wp_send_json_error( 'Onbekende kaart.' );
+    }
+
+    // ── SVG controleren ──────────────────────────────────────────────────────
+    // wp_unslash(): WordPress voegt backslashes toe aan $_POST; die halen we weg.
+    $svg = wp_unslash( $_POST['svg'] ?? '' );
+    if ( '' === trim( $svg ) || ! simplexml_load_string( $svg, 'SimpleXMLElement', LIBXML_NOERROR ) ) {
+        wp_send_json_error( 'De SVG is leeg of ongeldig.' );
+    }
+    // De tool maakt alleen <image>, <g>, <polygon> en <path>. Scripts, event-
+    // attributen (onclick=…) of javascript:-links horen er nooit in; die weigeren
+    // we, omdat de SVG later inline op de website komt.
+    if ( preg_match( '/<script|<foreignObject|\son[a-z]+\s*=|javascript:/i', $svg ) ) {
+        wp_send_json_error( 'De SVG bevat niet-toegestane onderdelen.' );
+    }
+
+    // ── Project controleren ──────────────────────────────────────────────────
+    $project = json_decode( wp_unslash( $_POST['project'] ?? '' ), true );
+    if ( ! is_array( $project ) ) {
+        wp_send_json_error( 'Projectgegevens ontbreken.' );
+    }
+
+    $projects = get_post_meta( $map_id, '_svgml_birdview_projects', true );
+    if ( ! is_array( $projects ) ) $projects = [];
+
+    $edit_att = absint( $_POST['edit_att'] ?? 0 );
+    if ( $edit_att && ! isset( $projects[ $edit_att ] ) ) {
+        $edit_att = 0; // onbekend: behandelen als nieuw
+    }
+    $as_layer = ! empty( $_POST['as_layer'] ) && '0' !== $_POST['as_layer'];
+
+    $layers     = get_post_meta( $map_id, '_svgml_svg_layers', true );
+    $layers     = is_array( $layers ) ? $layers : [];
+    $has_layers = count( $layers ) >= 2;
+    $main_att   = (int) get_post_meta( $map_id, '_svgml_svg_attachment_id', true );
+
+    // Is edit_att een laag van deze kaart? (index in $layers, of -1)
+    $edit_layer_index = -1;
+    foreach ( $layers as $li => $layer ) {
+        if ( $edit_att && (int) ( $layer['svg_attachment_id'] ?? 0 ) === $edit_att ) {
+            $edit_layer_index = $li;
+        }
+    }
+
+    // ── Bepalen wat er moet gebeuren (zie de drie situaties hierboven) ──────
+    if ( $as_layer && ( $main_att || $has_layers ) ) {
+        $mode = 'new_layer';
+    } elseif ( $edit_att && $has_layers && $edit_layer_index < 0 ) {
+        wp_send_json_error( 'Deze birdview hoort niet (meer) bij een laag van de kaart. Vink "Voeg toe als nieuwe verdieping of viewpoint" aan.' );
+    } elseif ( $edit_att ) {
+        $mode = $has_layers ? 'overwrite_layer' : 'overwrite_main';
+    } elseif ( $has_layers ) {
+        wp_send_json_error( 'Deze kaart heeft meerdere lagen. Vink "Voeg toe als nieuwe verdieping of viewpoint" aan, of kies hierboven een bestaande birdview.' );
+    } else {
+        $mode = 'replace_main';
+    }
+
+    // ── Project opbouwen: alleen de bekende onderdelen bewaren ──────────────
+    // Afbeeldingen die niet vervangen zijn, nemen we over uit het project dat
+    // open stond (zo deelt een nieuw viewpoint de plattegrond met het origineel).
+    $base  = $edit_att ? $projects[ $edit_att ] : [];
+    $clean = [];
+    foreach ( [ 'planCorners', 'photoCorners', 'photoRoofCorners', 'boxes', 'covers' ] as $key ) {
+        $clean[ $key ] = ( isset( $project[ $key ] ) && is_array( $project[ $key ] ) ) ? $project[ $key ] : [];
+    }
+    $old_images = [];
+    foreach ( [ 'plan', 'photo' ] as $kind ) {
+        $meta_key = $kind . '_attachment_id';
+        $clean[ $meta_key ] = (int) ( $base[ $meta_key ] ?? 0 );
+
+        $data_url = wp_unslash( $_POST[ $kind . '_image' ] ?? '' );
+        if ( '' === $data_url ) continue;
+
+        $new_img = svgml_birdview_store_image( $data_url, 'birdview-' . $map_id . '-' . $kind );
+        if ( is_wp_error( $new_img ) ) {
+            wp_send_json_error( $new_img->get_error_message() );
+        }
+        if ( $clean[ $meta_key ] ) $old_images[] = $clean[ $meta_key ];
+        $clean[ $meta_key ] = $new_img;
+    }
+
+    // ── SVG-bestand schrijven ────────────────────────────────────────────────
+    // Bij overschrijven hetzelfde bestand, anders een nieuw bestand.
+    $target = svgml_birdview_write_svg( in_array( $mode, [ 'overwrite_layer', 'overwrite_main' ], true ) ? $edit_att : 0, $svg, $map_id );
+    if ( is_wp_error( $target ) ) {
+        wp_send_json_error( $target->get_error_message() );
+    }
+    $parsed = svgml_parse_svg_ids( $target );
+    if ( is_wp_error( $parsed ) ) {
+        wp_send_json_error( $parsed->get_error_message() );
+    }
+
+    $notice = '';
+
+    if ( 'overwrite_main' === $mode || 'replace_main' === $mode ) {
+        // ── Eén bestand: de kaart wijst naar deze SVG ────────────────────────
+        update_post_meta( $map_id, '_svgml_source_type', 'svg' );
+        update_post_meta( $map_id, '_svgml_svg_attachment_id', $target );
+        update_post_meta( $map_id, '_svgml_svg_ids', $parsed['ids'] );
+    } else {
+        // ── Lagen: zelfde opbouw als settings.php bij het opslaan van SVG-lagen ──
+        if ( 'new_layer' === $mode ) {
+            if ( ! $has_layers ) {
+                // Kaart met één bestand wordt een kaart met lagen; het huidige
+                // bestand wordt de eerste laag.
+                $first  = svgml_parse_svg_ids( $main_att );
+                $layers = [ [
+                    'name'              => 'Laag 1',
+                    'svg_attachment_id' => $main_att,
+                    'ids'               => is_wp_error( $first ) ? [] : $first['ids'],
+                ] ];
+            }
+            $layers[] = [
+                'name'              => 'Birdview ' . ( count( $layers ) + 1 ),
+                'svg_attachment_id' => $target,
+                'ids'               => $parsed['ids'],
+            ];
+        } else {
+            $layers[ $edit_layer_index ]['ids'] = $parsed['ids'];
+        }
+
+        // Dezelfde vlakken in meerdere lagen (zelfde gebouw, ander viewpoint)
+        // mag alleen met Multi-View. Bij een birdview is dat juist de bedoeling,
+        // dus zetten we het aan en melden dat.
+        if ( '1' !== get_post_meta( $map_id, '_svgml_allow_multiview', true )
+             && svgml_find_duplicate_ids( $layers ) ) {
+            update_post_meta( $map_id, '_svgml_allow_multiview', '1' );
+            $notice = ' Multi-View is aangezet, omdat dezelfde vlakken in meerdere lagen staan.';
+        }
+
+        $union = [];
+        foreach ( $layers as $layer ) {
+            $union = array_merge( $union, $layer['ids'] ?? [] );
+        }
+        update_post_meta( $map_id, '_svgml_source_type', 'svg' );
+        update_post_meta( $map_id, '_svgml_svg_layers', array_values( $layers ) );
+        // Laag 0 spiegelen naar de legacy-meta (alleen voor legacy, thumb en export).
+        update_post_meta( $map_id, '_svgml_svg_attachment_id', $layers[0]['svg_attachment_id'] );
+        update_post_meta( $map_id, '_svgml_svg_ids', array_values( array_unique( $union ) ) );
+    }
+
+    // ── Project bewaren onder deze SVG ───────────────────────────────────────
+    $projects[ $target ] = $clean;
+    update_post_meta( $map_id, '_svgml_birdview_projects', $projects );
+    update_post_meta( $map_id, '_svgml_birdview_svg_id', $target ); // laatst bewerkt = standaard in de tab
+
+    // Vervangen afbeeldingen opruimen, maar alleen als geen enkel project ze
+    // nog gebruikt (viewpoints delen vaak dezelfde plattegrond).
+    $in_use = [];
+    foreach ( $projects as $p ) {
+        $in_use[] = (int) ( $p['plan_attachment_id'] ?? 0 );
+        $in_use[] = (int) ( $p['photo_attachment_id'] ?? 0 );
+    }
+    foreach ( array_unique( $old_images ) as $old ) {
+        if ( ! in_array( $old, $in_use, true ) ) wp_delete_attachment( $old, true );
+    }
+
+    // Gecachte frontend-HTML weggooien, anders zie je de oude kaart nog.
+    delete_transient( 'svgml_html_' . $map_id );
+
+    // Namen van alle birdviews opnieuw meegeven: een kaart met één bestand die
+    // net lagen kreeg, heeft van "Hoofdafbeelding" nu "Laag 1" gemaakt.
+    $labels = [];
+    foreach ( array_keys( $projects ) as $pid ) {
+        $labels[ $pid ] = svgml_birdview_label( $map_id, $pid );
+    }
+
+    wp_send_json_success( [
+        'labels'  => $labels,
+        'att_id'  => $target,
+        'label'   => svgml_birdview_label( $map_id, $target ),
+        'mode'    => $mode,
+        'count'   => count( $parsed['ids'] ),
+        'notice'  => $notice,
+    ] );
+}

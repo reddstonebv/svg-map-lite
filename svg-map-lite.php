@@ -5,7 +5,7 @@
  * Description: Interactieve kaart plugin. Upload een afbeelding of SVG, teken polygonen,
  *              koppel ze aan een JSON feed, en toon data in een info-panel.
  *              Ondersteunt meerdere kaarten per site.
- * Version:     2.7.0
+ * Version:     2.8.0
  * Author:      REDDSTONE
  * Author URI:  https://reddstone.nl
  * License:     GPL v2 or later
@@ -22,7 +22,7 @@ if ( ! defined( 'ABSPATH' ) ) {
 // ─────────────────────────────────────────────────────────────────────────────
 // CONSTANTS
 // ─────────────────────────────────────────────────────────────────────────────
-define( 'SVGML_VERSION', '2.7.0' );
+define( 'SVGML_VERSION', '2.8.0' );
 define( 'SVGML_PATH',    plugin_dir_path( __FILE__ ) );
 define( 'SVGML_URL',     plugin_dir_url( __FILE__ ) );
 
@@ -260,7 +260,7 @@ $editor_pages = [
         'svgml-panel-builder' => [ 'Panel Builder',     'svgml_render_editor_wrapper' ],
         'svgml-filters'       => [ 'Filters',           'svgml_render_editor_wrapper' ],
         'svgml-styles'        => [ 'Stijlen & CSS',     'svgml_render_editor_wrapper' ],
-        'svgml-ai-assistant'  => [ 'AI Assistent',      'svgml_render_editor_wrapper' ],
+        'svgml-birdview'      => [ 'Birdview maker',    'svgml_render_editor_wrapper' ],
     ];
 
     foreach ( $editor_pages as $slug => $info ) {
@@ -530,7 +530,7 @@ function svgml_render_editor_wrapper() {
         'svgml-display'       => [ 'Weergave',               'display.php',       'svgml_render_display_page' ],
         'svgml-filters'       => [ 'Filters',                'filters.php',       'svgml_render_filters_page' ],
         'svgml-styles'        => [ 'Stijlen & CSS',          'styles.php',        'svgml_render_styles_page' ],
-        'svgml-ai-assistant'  => [ '🤖 AI Assistent',        'ai-assistant.php',  'svgml_render_ai_assistant_page' ],
+        'svgml-birdview'      => [ 'Birdview maker',         'birdview.php',      'svgml_render_birdview_page' ],
     ];
 
     // Handle inline title editing (quick rename via the header)
@@ -633,7 +633,7 @@ function svgml_admin_enqueue( $hook ) {
         'svgml-panel-builder',
         'svgml-filters',
         'svgml-styles',
-        'svgml-ai-assistant',
+        'svgml-birdview',
     ];
 
     // Stop if we're not on one of our pages

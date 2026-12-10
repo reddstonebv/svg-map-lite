@@ -18,7 +18,7 @@
  *
  * Dit bestand bundelt alle logica die met die sleutels te maken heeft, zodat
  * de vier plekken die er in het project mee werken (mapping.php, filters.php,
- * panel-builder.php, en de importers in ajax.php/ai-assistant.php) niet stuk
+ * panel-builder.php, en de importer in ajax.php) niet stuk
  * voor stuk hun eigen variant kunnen bouwen die uit elkaar loopt.
  *
  * ── WAAROM DIT BESTAND ALTIJD (ONVOORWAARDELIJK) GELADEN MOET ZIJN ─────────
@@ -117,7 +117,6 @@ function svgml_generate_unique_manual_field_key( array $bestaande_sleutels ) {
  * '_svgml_panel_blocks'. Wordt aangeroepen vanuit:
  * - includes/panel-builder.php (beide opslagpaden: JSON en fallback parallel-arrays)
  * - includes/ajax.php (svgml_ajax_import_panel_settings(), bij import op een manual-kaart)
- * - includes/ai-assistant.php (panel_config-import, bij import op een manual-kaart)
  *
  * @param array $blocks De op te slaan '_svgml_panel_blocks'-array.
  * @param int   $map_id De kaart-ID (nog niet gebruikt binnen de functie zelf —
@@ -326,7 +325,7 @@ function svgml_maybe_run_manual_key_migration() {
         'svgml-display',
         'svgml-filters',
         'svgml-styles',
-        'svgml-ai-assistant',
+        'svgml-birdview',
     ];
     if ( ! in_array( $_GET['page'], $editor_tab_slugs, true ) ) {
         return;

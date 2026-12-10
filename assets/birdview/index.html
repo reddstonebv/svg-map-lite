@@ -1,0 +1,1644 @@
+<!DOCTYPE html>
+<html lang="nl">
+<head>
+<meta charset="UTF-8">
+<title>Box Mapper 3D — plattegrond naar foto met dak</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Nunito:wght@400;600;700&display=swap" rel="stylesheet">
+<style>
+  /* ============== THEME ============== */
+  :root {
+    --bg: #f5f1e8;
+    --bg-alt: #fffbf2;
+    --pane: #ffffff;
+    --pane-2: #fbf7ed;
+    --border: #e3dcc9;
+    --border-strong: #c9c0a7;
+    --text: #2f3137;
+    --text-soft: #6e6f73;
+    --text-faint: #999a9d;
+    --accent: #d97757;        /* warm terracotta */
+    --accent-hover: #c66845;
+    --accent-soft: #fbe7dd;
+    --good: #4f9f72;
+    --good-soft: #dff0e6;
+    --warn: #d4a13e;
+    --warn-soft: #faecc4;
+    --danger: #c95a4a;
+    --danger-hover: #b14a3c;
+    --shadow: 0 1px 3px rgba(60,50,30,.08), 0 4px 16px rgba(60,50,30,.04);
+    --r: 10px;
+  }
+
+  * { box-sizing: border-box; }
+  html, body { height: 100%; }
+  body {
+    margin: 0;
+    font-family: 'Nunito', system-ui, -apple-system, 'Segoe UI Rounded', 'Helvetica Neue', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    font-size: 15px;
+    line-height: 1.4;
+    display: flex;
+    flex-direction: column;
+    overflow: hidden;
+  }
+
+  /* ============== HEADER ============== */
+  .topbar {
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 22px;
+    display: flex;
+    align-items: center;
+    gap: 18px;
+  }
+  .topbar h1 {
+    margin: 0;
+    font-size: 19px;
+    font-weight: 700;
+    color: var(--text);
+    letter-spacing: -.01em;
+  }
+  .topbar h1 .sub { font-weight: 400; color: var(--text-soft); margin-left: 8px; font-size: 14px; }
+  .topbar .right { margin-left: auto; }
+
+  /* ============== STEPPER ============== */
+  .stepper {
+    background: var(--bg-alt);
+    border-bottom: 1px solid var(--border);
+    padding: 14px 22px;
+    display: flex;
+    gap: 10px;
+    align-items: stretch;
+    flex-wrap: wrap;
+  }
+  .step {
+    background: var(--pane);
+    border: 1.5px solid var(--border);
+    border-radius: var(--r);
+    padding: 10px 14px;
+    min-width: 170px;
+    flex: 1 1 0;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    transition: all .15s;
+  }
+  .step .num {
+    width: 26px; height: 26px;
+    border-radius: 50%;
+    background: var(--bg);
+    border: 1.5px solid var(--border-strong);
+    color: var(--text-soft);
+    display: flex; align-items: center; justify-content: center;
+    font-weight: 700;
+    font-size: 14px;
+    flex-shrink: 0;
+  }
+  .step .lbl { font-size: 14px; font-weight: 600; }
+  .step .hint { font-size: 12px; color: var(--text-soft); display: block; }
+  .step.active {
+    background: var(--accent-soft);
+    border-color: var(--accent);
+    box-shadow: var(--shadow);
+  }
+  .step.active .num { background: var(--accent); color: #fff; border-color: var(--accent); }
+  .step.done {
+    background: var(--good-soft);
+    border-color: var(--good);
+  }
+  .step.done .num { background: var(--good); color: #fff; border-color: var(--good); }
+  .step.done .num::before { content: "✓"; }
+  .step.done .num span { display: none; }
+
+  /* ============== TOOLBAR ============== */
+  .toolbar {
+    background: var(--pane);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 22px;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    flex-wrap: wrap;
+  }
+  .toolbar .group {
+    display: flex; gap: 6px; align-items: center;
+    padding: 6px 10px;
+    background: var(--pane-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    min-height: 44px;
+  }
+  .toolbar .group-lbl { font-size: 12px; color: var(--text-soft); margin-right: 4px; font-weight: 600; cursor: pointer; user-select: none; white-space: nowrap; }
+  /* Inklapbare groepen: label met pijltje, ingeklapt = alleen het label zichtbaar */
+  .toolbar .group-lbl::before { content: "▾ "; }
+  .toolbar .group.collapsed .group-lbl::before { content: "▸ "; }
+  .toolbar .group.collapsed > :not(.group-lbl) { display: none !important; }
+  .toolbar .group.collapsed { padding-right: 12px; }
+  .toolbar .group.collapsed .group-lbl { margin-right: 0; }
+  .upload-lbl { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 600; }
+  .upload-lbl input[type=file] { font-size: 12px; max-width: 190px; }
+  .topbar .group { display: flex; gap: 6px; align-items: center; padding: 4px 8px; background: var(--pane-2); border: 1px solid var(--border); border-radius: 8px; }
+  .topbar .right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
+  .topbar .hint-text { margin-left: 0; font-size: 12px; }
+  .embed-only { display: none !important; }
+  body.embed .embed-only { display: inline-flex !important; }
+  body.embed .standalone-only { display: none !important; }
+
+  /* ============== BUTTONS ============== */
+  button, .btn {
+    font-family: inherit;
+    font-size: 14px;
+    font-weight: 600;
+    padding: 7px 14px;
+    border: 0;
+    border-radius: 8px;
+    cursor: pointer;
+    background: var(--accent);
+    color: #fff;
+    transition: all .12s;
+    line-height: 1.2;
+  }
+  button:hover { background: var(--accent-hover); transform: translateY(-1px); }
+  button:active { transform: translateY(0); }
+  button.alt { background: var(--pane); color: var(--text); border: 1.5px solid var(--border); }
+  button.alt:hover { background: var(--bg); border-color: var(--border-strong); }
+  button.danger { background: var(--danger); }
+  button.danger:hover { background: var(--danger-hover); }
+  button.tiny { padding: 4px 10px; font-size: 13px; }
+  button.toggle { background: var(--pane); color: var(--text); border: 1.5px solid var(--border); }
+  button.toggle.active { background: var(--accent); color: #fff; border-color: var(--accent); }
+
+  input[type=file] {
+    font-family: inherit;
+    font-size: 13px;
+    color: var(--text-soft);
+  }
+  input[type=file]::file-selector-button {
+    font-family: inherit; font-size: 13px; font-weight: 600;
+    padding: 6px 12px;
+    margin-right: 10px;
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    background: var(--pane);
+    color: var(--text);
+    cursor: pointer;
+  }
+  input[type=file]::file-selector-button:hover { background: var(--bg); }
+
+  input[type=text], input[type=number] {
+    font-family: inherit; font-size: 14px;
+    padding: 6px 10px;
+    background: var(--pane);
+    border: 1.5px solid var(--border);
+    border-radius: 8px;
+    color: var(--text);
+  }
+  input[type=text]:focus, input[type=number]:focus { outline: 2px solid var(--accent-soft); border-color: var(--accent); }
+
+  input[type=range] { width: 110px; accent-color: var(--accent); }
+  input[type=color] { width: 40px; height: 28px; border: 1.5px solid var(--border); border-radius: 8px; padding: 0; background: none; cursor: pointer; }
+  input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px; cursor: pointer; }
+
+  label.lbl {
+    display: flex; gap: 6px; align-items: center;
+    font-size: 13px;
+    color: var(--text-soft);
+    font-weight: 600;
+    cursor: pointer;
+  }
+
+  /* ============== MAIN ============== */
+  #main {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 12px;
+    padding: 12px 22px;
+    flex: 1 1 0;
+    min-height: 200px;
+    overflow: hidden;
+  }
+  .pane {
+    background: var(--pane);
+    border: 1px solid var(--border);
+    border-radius: var(--r);
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    box-shadow: var(--shadow);
+    overflow: hidden;
+  }
+  .pane h2 {
+    font-size: 14px;
+    font-weight: 700;
+    margin: 0;
+    padding: 10px 14px;
+    background: var(--pane-2);
+    border-bottom: 1px solid var(--border);
+    display: flex; gap: 8px; align-items: center;
+    color: var(--text);
+  }
+  .pane h2 .info { font-size: 12px; color: var(--text-faint); font-weight: 400; }
+  .pane h2 .zoomGroup { margin-left: auto; display: flex; gap: 4px; align-items: center; }
+  .pane h2 .zoomGroup button { padding: 4px 9px; font-size: 13px; min-width: 28px; }
+  .pane h2 .zoomLbl {
+    font-size: 12px; color: var(--text-soft); min-width: 44px; text-align: center;
+    padding: 4px 6px; background: var(--bg); border-radius: 6px; font-weight: 600;
+  }
+
+  .canvas-wrap {
+    flex: 1;
+    overflow: hidden;
+    position: relative;
+    background: repeating-conic-gradient(#f5f1e8 0 25%, #efe9d9 0 50%) 0 0/22px 22px;
+  }
+  .canvas-inner {
+    position: absolute;
+    top: 0; left: 0;
+    transform-origin: 0 0;
+  }
+  canvas { display: block; cursor: crosshair; background: #fff; box-shadow: var(--shadow); }
+  .canvas-wrap.panning canvas { cursor: grabbing; }
+  .canvas-wrap.pan-ready canvas { cursor: grab; }
+
+  .empty {
+    position: absolute; inset: 0;
+    display: flex; flex-direction: column;
+    align-items: center; justify-content: center;
+    color: var(--text-soft); font-size: 14px;
+    pointer-events: none;
+  }
+  .empty .big { font-size: 28px; margin-bottom: 8px; }
+
+  /* ============== BOX LIST ============== */
+  #boxlistWrap {
+    flex-shrink: 0;
+    height: 240px;
+    min-height: 36px;
+    max-height: 70vh;
+    background: var(--pane);
+    border-top: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    box-shadow: 0 -2px 8px rgba(60,50,30,.05);
+  }
+  #boxlistResize {
+    height: 12px;
+    cursor: ns-resize;
+    background: var(--pane-2);
+    border-bottom: 1px solid var(--border);
+    display: flex; align-items: center; justify-content: center;
+    user-select: none;
+  }
+  #boxlistResize::before {
+    content: ''; width: 50px; height: 4px;
+    background: var(--border-strong);
+    border-radius: 4px;
+  }
+  #boxlistResize:hover::before { background: var(--accent); }
+  #boxlistResize.dragging::before { background: var(--accent); }
+  #boxlist {
+    flex: 1;
+    padding: 8px 22px 10px;
+    overflow: auto;
+    font-size: 14px;
+  }
+  #boxlist h3 { font-size: 14px; margin: 0 0 8px; color: var(--text); font-weight: 700; display:flex; align-items:center; gap:8px; }
+  #boxlist h3 .count { background: var(--accent); color: #fff; font-size: 12px; padding: 2px 8px; border-radius: 999px; font-weight: 700; }
+  #boxlist h3 .bulk { margin-left: auto; display: flex; gap: 8px; align-items: center; font-size: 12px; color: var(--text-soft); font-weight: 600; }
+  #boxlist h3 .bulk label { display: flex; gap: 4px; align-items: center; cursor: pointer; }
+  #boxlist h3 .bulk input[type=color] { width: 28px; height: 22px; }
+  #boxlist input[type=color].rowColor { width: 26px; height: 22px; padding: 0; border: 1px solid var(--border); border-radius: 4px; cursor: pointer; }
+  #boxlist table { width: 100%; border-collapse: collapse; }
+  #boxlist th, #boxlist td { padding: 6px 10px; border-bottom: 1px solid var(--border); text-align: left; }
+  #boxlist th { color: var(--text-soft); font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .04em; }
+  #boxlist tr:hover { background: var(--pane-2); }
+  #boxlist .swatch { width: 16px; height: 16px; display: inline-block; vertical-align: middle; border-radius: 4px; border: 1px solid var(--border); }
+
+  /* ============== HINTS ============== */
+  .hint-text { color: var(--text-soft); font-size: 13px; margin-left: 8px; }
+
+  @media (max-width: 1100px){
+    #main { grid-template-columns: 1fr; height: auto; }
+    .pane { height: 60vh; }
+    .stepper { gap: 8px; }
+    .step { min-width: 130px; padding: 8px 10px; }
+  }
+</style>
+</head>
+<body>
+
+<!-- ============== HEADER ============== -->
+<div class="topbar">
+  <h1>Box Mapper 3D <span class="sub">plattegrond → foto met dakhoogte</span></h1>
+  <span class="hint-text">tip: <b>shift+klik</b> vlak = hernoemen · <b>rechtsklik</b> = verwijderen · <b>ctrl+scroll</b> = zoom · <b>ctrl+sleep</b> = pannen · <b>spatie+sleep</b> = pannen</span>
+  <div class="right">
+    <div class="group">
+      <button class="alt tiny" id="saveJson">Save .json</button>
+      <label class="lbl">Load <input type="file" id="loadJson" accept=".json" style="font-size:11px;width:90px"></label>
+      <label class="lbl" title="Alleen het deel van de foto dat nu in beeld is"><input type="checkbox" id="cropView"> uitsnede</label>
+      <button class="alt tiny" id="exportPng">PNG</button>
+      <button class="standalone-only" id="exportSvg">Export SVG</button>
+      <button class="alt tiny embed-only" id="downloadSvg" title="Alleen downloaden, niet in de kaart zetten">Download SVG</button>
+      <label class="lbl embed-only" title="Zet de SVG als extra laag bij de kaart in plaats van de huidige te vervangen"><input type="checkbox" id="asLayer"> Voeg toe als nieuwe verdieping of viewpoint</label>
+      <button class="embed-only" id="useSvg">Gebruik deze SVG</button>
+    </div>
+    <button id="clearAll" class="danger">Wis alle data</button>
+  </div>
+</div>
+
+<!-- ============== STEPPER ============== -->
+<div class="stepper" id="stepper">
+  <div class="step" data-step="1">
+    <div class="num"><span>1</span></div>
+    <div><div class="lbl">Plattegrond &amp; birdview</div><div class="hint" id="hint1">upload beide afbeeldingen</div></div>
+  </div>
+  <div class="step" data-step="3">
+    <div class="num"><span>2</span></div>
+    <div><div class="lbl">Hoeken plattegrond</div><div class="hint" id="hint3">klik 4 hoeken (NW NE SE SW)</div></div>
+  </div>
+  <div class="step" data-step="4">
+    <div class="num"><span>3</span></div>
+    <div><div class="lbl">Hoeken foto · vloer</div><div class="hint" id="hint4">klik 4 grond-hoeken op de foto</div></div>
+  </div>
+  <div class="step" data-step="5">
+    <div class="num"><span>4</span></div>
+    <div><div class="lbl">Hoeken foto · dak</div><div class="hint" id="hint5">klik dezelfde 4 hoeken op het dak</div></div>
+  </div>
+  <div class="step" data-step="6">
+    <div class="num"><span>5</span></div>
+    <div><div class="lbl">Vlakken tekenen</div><div class="hint" id="hint6">sleep op de plattegrond om 3D vlakken te maken</div></div>
+  </div>
+</div>
+
+<!-- ============== TOOLBAR ============== -->
+<div class="toolbar">
+  <div class="group" data-steps="1">
+    <span class="group-lbl">Upload</span>
+    <label class="upload-lbl">Upload plattegrond <input type="file" id="upPlan" accept="image/*"></label>
+    <label class="upload-lbl">Upload birdview <input type="file" id="upPhoto" accept="image/*"></label>
+  </div>
+
+  <div class="group" data-steps="3 4 5 6">
+    <span class="group-lbl">Modus</span>
+    <button class="toggle active" data-mode="corners">Hoeken klikken</button>
+    <button class="toggle" data-mode="draw">Vlak tekenen</button>
+    <button class="toggle" data-mode="poly">Vrije vorm</button>
+    <button class="toggle" data-mode="cover" title="Teken op de foto een gebouw/object dat vóór de vlakken staat. Klik punten, dubbelklik om te sluiten, rechtsklik om te verwijderen. Werkt met 'echt 3D', komt niet in de export.">Afdekvlak</button>
+  </div>
+
+  <div class="group" data-steps="6">
+    <span class="group-lbl">Volgend vlak</span>
+    <input type="text" id="nextId" value="01" style="width:70px">
+    <label class="lbl" title="Vulkleur">vul <input type="color" id="nextColor" value="#d97757"></label>
+    <label class="lbl" title="Randkleur (leeg = zelfde als vul)"><input type="checkbox" id="nextStrokeOn"> rand <input type="color" id="nextStroke" value="#2f3137"></label>
+  </div>
+
+  <div class="group" data-steps="3 4 5">
+    <span class="group-lbl">Hoeken</span>
+    <button class="alt tiny" id="undoCorner">↶ Terug</button>
+    <button class="alt tiny" id="resetCorners">Wis hoeken</button>
+  </div>
+
+  <div class="group" data-steps="6">
+    <span class="group-lbl">Vlakken</span>
+    <button class="alt tiny" id="clearBoxes">Wis vlakken</button>
+    <label class="lbl" title="Snap aan bestaande vlak-hoeken"><input type="checkbox" id="snap" checked> 🧲 snap</label>
+  </div>
+
+  <div class="group" data-steps="6">
+    <span class="group-lbl">3D</span>
+    <label class="lbl"><input type="checkbox" id="show3D" checked> 3D vlakken</label>
+    <label class="lbl" title="Delen die achter een dichterbij gelegen vlak vallen worden weggeknipt"><input type="checkbox" id="real3D"> echt 3D</label>
+    <label class="lbl"><input type="checkbox" id="showFloor"> vloer</label>
+    <label class="lbl"><input type="checkbox" id="showWalls" checked> wanden</label>
+    <label class="lbl"><input type="checkbox" id="showRoof" checked> dak</label>
+  </div>
+
+  <div class="group" data-steps="">
+    <span class="group-lbl">Style</span>
+    <label class="lbl">opacity <input type="range" id="opacity" min="0" max="100" value="60"></label>
+    <label class="lbl">lijn <input type="range" id="lineW" min="0.25" max="14" step="0.25" value="2"></label>
+    <label class="lbl">marker <input type="range" id="markerSize" min="3" max="200" value="60"></label>
+    <label class="lbl">label <input type="range" id="labelSize" min="40" max="220" value="100"></label>
+    <label class="lbl"><input type="checkbox" id="showLabels" checked> labels</label>
+  </div>
+
+</div>
+
+<!-- ============== MAIN ============== -->
+<div id="main">
+  <div class="pane">
+    <h2>
+      <span>Plattegrond</span>
+      <span class="info" id="planInfo"></span>
+      <span class="zoomGroup">
+        <button class="alt" data-zoom="plan" data-act="-">−</button>
+        <span class="zoomLbl" id="zoomLblPlan">fit</span>
+        <button class="alt" data-zoom="plan" data-act="+">+</button>
+        <button class="alt" data-zoom="plan" data-act="fit">fit</button>
+        <button class="alt" data-zoom="plan" data-act="100">1:1</button>
+      </span>
+    </h2>
+    <div class="canvas-wrap" id="wrapPlan">
+      <div class="canvas-inner" id="innerPlan"><canvas id="cvPlan"></canvas></div>
+      <div class="empty" id="planEmpty"><div class="big">📐</div><div>upload de plattegrond</div></div>
+    </div>
+  </div>
+  <div class="pane">
+    <h2>
+      <span>Foto / Birdview</span>
+      <span class="info" id="photoInfo"></span>
+      <span class="zoomGroup">
+        <button class="alt" data-zoom="photo" data-act="-">−</button>
+        <span class="zoomLbl" id="zoomLblPhoto">fit</span>
+        <button class="alt" data-zoom="photo" data-act="+">+</button>
+        <button class="alt" data-zoom="photo" data-act="fit">fit</button>
+        <button class="alt" data-zoom="photo" data-act="100">1:1</button>
+      </span>
+    </h2>
+    <div class="canvas-wrap" id="wrapPhoto">
+      <div class="canvas-inner" id="innerPhoto"><canvas id="cvPhoto"></canvas></div>
+      <div class="empty" id="photoEmpty"><div class="big">🛰</div><div>upload een foto / birdview</div></div>
+    </div>
+  </div>
+</div>
+
+<!-- ============== BOX LIST ============== -->
+<div id="boxlistWrap">
+  <div id="boxlistResize" title="Sleep om hoogte aan te passen"></div>
+  <div id="boxlist"><h3>Vlakken <span class="count">0</span></h3><div class="empty" style="position:static;padding:20px">nog geen vlakken</div></div>
+</div>
+
+<script src="polygon-clipping.umd.min.js"></script>
+<script>
+// Embed-modus: de tool draait in een iframe in de plugin (tab "Birdview maker").
+// Dan komt het project van de kaart (via window.boxmapperEmbed) en niet uit
+// localStorage/IndexedDB van de browser, zodat kaarten niet door elkaar lopen.
+const EMBED = new URLSearchParams(location.search).has('embed');
+if (EMBED) document.body.classList.add('embed');
+
+// =============================================================
+// State
+// =============================================================
+const state = {
+  planImg: null, photoImg: null,
+  planCorners: [], photoCorners: [], photoRoofCorners: [],
+  boxes: [],
+  mode: 'corners',
+  drawStart: null, dragNow: null,
+  polyPts: [],
+  covers: [],    // afdekvlakken in foto-coördinaten: [[x,y],...] per vlak
+  coverPts: [],  // afdekvlak dat nu getekend wordt
+  dragCorner: null, dragBoxPt: null,
+  zoomPlan: 'fit', zoomPhoto: 'fit',
+  panPlan: {x:0,y:0}, panPhoto: {x:0,y:0},
+  isPanning: null, // {side, start:[clientX,clientY], origPan:{x,y}}
+  spaceDown: false,
+};
+
+const cvPlan = document.getElementById('cvPlan');
+const cvPhoto = document.getElementById('cvPhoto');
+const ctxPlan = cvPlan.getContext('2d');
+const ctxPhoto = cvPhoto.getContext('2d');
+const wrapPlan = document.getElementById('wrapPlan');
+const wrapPhoto = document.getElementById('wrapPhoto');
+const innerPlan = document.getElementById('innerPlan');
+const innerPhoto = document.getElementById('innerPhoto');
+
+// =============================================================
+// Upload
+// =============================================================
+function loadImageFile(file, target){
+  const r = new FileReader();
+  r.onload = e => {
+    const img = new Image();
+    img.onload = () => {
+      state[target] = img;
+      const cv = target==='planImg' ? cvPlan : cvPhoto;
+      const empty = document.getElementById(target==='planImg'?'planEmpty':'photoEmpty');
+      const info = document.getElementById(target==='planImg'?'planInfo':'photoInfo');
+      cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+      empty.style.display = 'none';
+      info.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+      if (target==='planImg') { state.planCorners = []; state.zoomPlan = 'fit'; state.panPlan = {x:0,y:0}; }
+      else                    { state.photoCorners = []; state.zoomPhoto = 'fit'; state.panPhoto = {x:0,y:0}; }
+      applyZoom(target==='planImg' ? 'plan' : 'photo');
+      updateStep();
+      drawAll();
+      saveLS();
+      state[target + 'Changed'] = true; // embed: deze afbeelding moet opnieuw geüpload worden
+      if (!EMBED) idbSet(target==='planImg' ? 'planSrc' : 'photoSrc', e.target.result).catch(err=>console.warn('idb',err));
+    };
+    img.src = e.target.result;
+  };
+  r.readAsDataURL(file);
+}
+document.getElementById('upPlan').onchange = e => e.target.files[0] && loadImageFile(e.target.files[0], 'planImg');
+document.getElementById('upPhoto').onchange = e => e.target.files[0] && loadImageFile(e.target.files[0], 'photoImg');
+
+// =============================================================
+// Mode buttons
+// =============================================================
+document.querySelectorAll('button[data-mode]').forEach(b=>{
+  b.onclick = () => {
+    setMode(b.dataset.mode);
+    state.drawStart = null;
+    state.polyPts = [];
+    state.coverPts = [];
+    state._autoSwitched = true; // user koos zelf, niet meer auto-overspringen
+    updateStep();
+    drawAll();
+  };
+});
+
+// =============================================================
+// Stepper update
+// =============================================================
+function setMode(m){
+  state.mode = m;
+  document.querySelectorAll('button[data-mode]').forEach(b => b.classList.toggle('active', b.dataset.mode===m));
+}
+function updateStep(){
+  const np = state.planCorners.length, nf = state.photoCorners.length, nr = state.photoRoofCorners.length;
+  const has1 = !!state.planImg, has2 = !!state.photoImg;
+  const has3 = np === 4, has4 = nf === 4, has5 = nr === 4;
+  const has6 = state.boxes.length > 0;
+  // auto-overspringen naar 'draw' modus zodra alle 12 hoeken zijn gezet
+  if (has3 && has4 && has5 && state.mode === 'corners' && !state._autoSwitched){
+    state._autoSwitched = true;
+    setMode('draw');
+  }
+  if (!(has3 && has4 && has5)) state._autoSwitched = false;
+
+  document.getElementById('hint3').textContent = has1 ? `klik 4 hoeken (${np}/4)` : 'eerst plattegrond uploaden';
+  document.getElementById('hint4').textContent = has2 ? `klik 4 grond-hoeken (${nf}/4)` : 'eerst foto uploaden';
+  document.getElementById('hint5').textContent = has2 && has4 ? `klik 4 dak-hoeken (${nr}/4)` : 'eerst grond-hoeken klikken';
+  document.getElementById('hint6').textContent = has6 ? `${state.boxes.length} vlakken getekend` : 'sleep op de plattegrond';
+
+  const h1 = document.getElementById('hint1');
+  if (h1) h1.textContent = has1 && has2 ? 'beide geüpload' : has1 ? 'nog: birdview' : has2 ? 'nog: plattegrond' : 'upload beide afbeeldingen';
+
+  const steps = document.querySelectorAll('.step');
+  let active = 1;
+  if (!(has1 && has2)) active = 1;            // stap 1 = plattegrond én birdview
+  else if (!has3) active = 3;
+  else if (has3 && !has4) active = 4;
+  else if (has4 && !has5) active = 5;
+  else if (has5) active = 6;
+
+  steps.forEach(s => {
+    const n = +s.dataset.step;
+    s.classList.toggle('active', n === active);
+    const done = (n===1 && has1 && has2) || (n===3 && has3) || (n===4 && has4) || (n===5 && has5) || (n===6 && has6);
+    s.classList.toggle('done', done && n !== active);
+  });
+
+  // Alleen bij een stapwissel de groepen open/dicht zetten, zodat wat de
+  // gebruiker zelf open- of dichtklapt niet bij elke klik terugspringt.
+  if (active !== state._groupStep){
+    state._groupStep = active;
+    document.querySelectorAll('.toolbar .group').forEach(g => {
+      const open = (g.dataset.steps || '').split(' ').includes(String(active));
+      g.classList.toggle('collapsed', !open);
+    });
+  }
+}
+// Groep in-/uitklappen door op het label te klikken
+document.querySelectorAll('.toolbar .group-lbl').forEach(l => {
+  l.addEventListener('click', () => l.parentElement.classList.toggle('collapsed'));
+});
+
+// =============================================================
+// Coords
+// =============================================================
+function eventXY(e, cv){
+  const r = cv.getBoundingClientRect();
+  return [(e.clientX - r.left) * cv.width / r.width, (e.clientY - r.top) * cv.height / r.height];
+}
+
+// =============================================================
+// Helpers
+// =============================================================
+function pointInPoly(p, poly){
+  let inside = false;
+  for (let i=0,j=poly.length-1; i<poly.length; j=i++){
+    const [xi,yi]=poly[i], [xj,yj]=poly[j];
+    if (((yi>p[1])!==(yj>p[1])) && (p[0] < (xj-xi)*(p[1]-yi)/(yj-yi)+xi)) inside = !inside;
+  }
+  return inside;
+}
+function findBoxAt(x, y){
+  for (let i=state.boxes.length-1; i>=0; i--){
+    if (pointInPoly([x,y], state.boxes[i].points)) return i;
+  }
+  return -1;
+}
+function nearestCornerIdx(corners, x, y, cv){
+  const sf = Math.max(1, cv.width/600);
+  const mark = (+document.getElementById('markerSize').value)/100;
+  const r = 12 * sf * mark;
+  let bi=-1, bd=Infinity;
+  corners.forEach((p,i)=>{
+    const d = Math.hypot(p[0]-x, p[1]-y);
+    if (d<r && d<bd){ bd=d; bi=i; }
+  });
+  return bi;
+}
+function nearestBoxPoint(x, y, cv){
+  const sf = Math.max(1, cv.width/600);
+  const r = 12 * sf;
+  let best = null, bd = r;
+  state.boxes.forEach((b,bi)=>{
+    b.points.forEach((p,pi)=>{
+      const d = Math.hypot(p[0]-x, p[1]-y);
+      if (d<bd){ bd=d; best={boxIdx:bi, ptIdx:pi}; }
+    });
+  });
+  return best;
+}
+function snapPoint(x, y, cv){
+  if (!document.getElementById('snap').checked) return [x,y];
+  const sf = Math.max(1, cv.width/600);
+  const r = 14 * sf;
+  let best = null, bd = r;
+  state.boxes.forEach(b=>{
+    b.points.forEach(p=>{
+      const d = Math.hypot(p[0]-x, p[1]-y);
+      if (d<bd){ bd=d; best=p; }
+    });
+  });
+  return best ? [best[0], best[1]] : [x,y];
+}
+function renumberBox(idx){
+  const cur = state.boxes[idx].id;
+  const nw = prompt('Nieuwe ID', cur);
+  if (nw === null || nw === '' || nw === cur) return;
+  const conflict = state.boxes.findIndex((b,i)=> i!==idx && b.id === nw);
+  if (conflict !== -1){
+    const m = nw.match(/^(\d+)$/);
+    if (m){
+      const startNum = parseInt(m[1],10);
+      const pad = m[1].length;
+      if (!confirm(`ID ${nw} bestaat al.\n\nOK = alle nummers vanaf ${nw} automatisch +1\nAnnuleer = niets doen`)) return;
+      state.boxes.forEach((b,i)=>{
+        if (i===idx) return;
+        const m2 = b.id.match(/^(\d+)$/);
+        if (m2){
+          const n = parseInt(m2[1],10);
+          if (n >= startNum) b.id = (n+1).toString().padStart(pad, '0');
+        }
+      });
+    } else {
+      if (!confirm(`ID ${nw} bestaat al. Toch toepassen?`)) return;
+    }
+  }
+  state.boxes[idx].id = nw;
+  renderBoxList(); drawAll(); saveLS();
+}
+
+// =============================================================
+// PLAN canvas events
+// =============================================================
+cvPlan.addEventListener('mousedown', e => {
+  if (!state.planImg) return;
+  if (e.button !== 0) return;
+  if (e.ctrlKey || e.metaKey || state.spaceDown) return; // pan handled elsewhere
+  const [x,y] = eventXY(e, cvPlan);
+  const ci = nearestCornerIdx(state.planCorners, x, y, cvPlan);
+  if (ci !== -1){ state.dragCorner = {side:'plan', idx:ci}; return; }
+  if (e.shiftKey) return;
+  if (state.mode === 'draw' || state.mode === 'poly'){
+    const bp = nearestBoxPoint(x, y, cvPlan);
+    if (bp){ state.dragBoxPt = bp; return; }
+  }
+  if (state.mode === 'draw'){
+    const [sx,sy] = snapPoint(x, y, cvPlan);
+    state.drawStart = [sx,sy];
+  }
+});
+cvPlan.addEventListener('mousemove', e => {
+  if (!state.planImg) return;
+  const [x,y] = eventXY(e, cvPlan);
+  if (state.dragCorner && state.dragCorner.side==='plan'){
+    state.planCorners[state.dragCorner.idx] = [x,y]; drawAll();
+  } else if (state.dragBoxPt){
+    const [sx,sy] = snapPoint(x, y, cvPlan);
+    state.boxes[state.dragBoxPt.boxIdx].points[state.dragBoxPt.ptIdx] = [sx,sy];
+    drawAll();
+  } else if (state.mode === 'draw' && state.drawStart){
+    state.dragNow = snapPoint(x, y, cvPlan); drawAll();
+  }
+});
+cvPlan.addEventListener('mouseup', e => {
+  if (!state.planImg) return;
+  if (state.dragCorner){ state.dragCorner = null; saveLS(); return; }
+  if (state.dragBoxPt){ state.dragBoxPt = null; saveLS(); return; }
+  if (state.mode === 'draw' && state.drawStart){
+    const a = state.drawStart;
+    const [bx,by] = eventXY(e, cvPlan);
+    const b = snapPoint(bx, by, cvPlan);
+    if (Math.hypot(b[0]-a[0], b[1]-a[1]) > 5){
+      const x1 = Math.min(a[0],b[0]), y1 = Math.min(a[1],b[1]);
+      const x2 = Math.max(a[0],b[0]), y2 = Math.max(a[1],b[1]);
+      addBox([[x1,y1],[x2,y1],[x2,y2],[x1,y2]]);
+    }
+    state.drawStart = null; state.dragNow = null; drawAll();
+  }
+});
+cvPlan.addEventListener('click', e => {
+  if (!state.planImg) return;
+  if (state.dragCorner !== null && state.dragCorner !== undefined) return;
+  if (e.ctrlKey || e.metaKey || state.spaceDown) return;
+  const [x,y] = eventXY(e, cvPlan);
+  if (e.shiftKey){
+    const bi = findBoxAt(x,y);
+    if (bi !== -1){ renumberBox(bi); return; }
+  }
+  if (nearestCornerIdx(state.planCorners, x, y, cvPlan) !== -1) return;
+  if (state.mode === 'corners'){
+    if (state.planCorners.length < 4){ state.planCorners.push([x,y]); updateStep(); drawAll(); saveLS(); }
+  } else if (state.mode === 'poly'){
+    const [sx,sy] = snapPoint(x, y, cvPlan);
+    state.polyPts.push([sx,sy]); updateStep(); drawAll();
+  }
+});
+cvPlan.addEventListener('dblclick', e => {
+  if (state.mode === 'poly' && state.polyPts.length >= 3){
+    addBox(state.polyPts.slice());
+    state.polyPts = []; updateStep(); drawAll();
+  }
+});
+cvPlan.addEventListener('contextmenu', e => {
+  if (!state.planImg) return;
+  const [x,y] = eventXY(e, cvPlan);
+  const ci = nearestCornerIdx(state.planCorners, x, y, cvPlan);
+  if (ci !== -1){ e.preventDefault(); state.planCorners.splice(ci,1); updateStep(); drawAll(); saveLS(); return; }
+  const bi = findBoxAt(x, y);
+  if (bi !== -1){
+    e.preventDefault();
+    if (confirm(`Vlak "${state.boxes[bi].id}" verwijderen?`)) deleteBox(bi);
+  }
+});
+
+// =============================================================
+// PHOTO canvas events
+// =============================================================
+cvPhoto.addEventListener('mousedown', e => {
+  if (!state.photoImg) return;
+  if (e.button !== 0) return;
+  if (e.ctrlKey || e.metaKey || state.spaceDown) return;
+  const [x,y] = eventXY(e, cvPhoto);
+  // probeer eerst grond, dan dak
+  const ci = nearestCornerIdx(state.photoCorners, x, y, cvPhoto);
+  if (ci !== -1){ state.dragCorner = {side:'photo', idx:ci}; return; }
+  const cri = nearestCornerIdx(state.photoRoofCorners, x, y, cvPhoto);
+  if (cri !== -1){ state.dragCorner = {side:'photoRoof', idx:cri}; }
+});
+cvPhoto.addEventListener('mousemove', e => {
+  if (!state.photoImg) return;
+  if (state.dragCorner){
+    const [x,y] = eventXY(e, cvPhoto);
+    if (state.dragCorner.side==='photo')      state.photoCorners[state.dragCorner.idx] = [x,y];
+    else if (state.dragCorner.side==='photoRoof') state.photoRoofCorners[state.dragCorner.idx] = [x,y];
+    drawAll();
+  }
+});
+cvPhoto.addEventListener('mouseup', e => {
+  if (state.dragCorner){ state.dragCorner = null; saveLS(); }
+});
+cvPhoto.addEventListener('click', e => {
+  if (!state.photoImg) return;
+  if (e.ctrlKey || e.metaKey || state.spaceDown) return;
+  const [x,y] = eventXY(e, cvPhoto);
+  if (nearestCornerIdx(state.photoCorners, x, y, cvPhoto) !== -1) return;
+  if (nearestCornerIdx(state.photoRoofCorners, x, y, cvPhoto) !== -1) return;
+  if (state.mode === 'cover'){ state.coverPts.push([x,y]); drawAll(); return; }
+  if (state.mode !== 'corners') return;
+  // eerst de 4 grond-hoeken, daarna 4 dak-hoeken
+  if (state.photoCorners.length < 4){
+    state.photoCorners.push([x,y]); updateStep(); drawAll(); saveLS();
+  } else if (state.photoRoofCorners.length < 4){
+    state.photoRoofCorners.push([x,y]); updateStep(); drawAll(); saveLS();
+  }
+});
+// Afdekvlak sluiten met dubbelklik. De twee klikken van de dubbelklik hebben
+// al punten toegevoegd; dubbele punten vlak na elkaar halen we eruit.
+cvPhoto.addEventListener('dblclick', e => {
+  if (state.mode !== 'cover') return;
+  const pts = state.coverPts.filter((p,i,a)=> !i || Math.hypot(p[0]-a[i-1][0], p[1]-a[i-1][1]) > 3);
+  if (pts.length >= 3){ state.covers.push(pts); saveLS(); }
+  state.coverPts = []; drawAll();
+});
+cvPhoto.addEventListener('contextmenu', e => {
+  if (!state.photoImg) return;
+  const [x,y] = eventXY(e, cvPhoto);
+  if (state.mode === 'cover'){
+    e.preventDefault();
+    if (state.coverPts.length){ state.coverPts.pop(); drawAll(); return; } // laatste punt terug
+    const ci = state.covers.findIndex(c => pointInPoly([x,y], c));
+    if (ci !== -1 && confirm('Afdekvlak verwijderen?')){ state.covers.splice(ci,1); drawAll(); saveLS(); }
+    return;
+  }
+  const ci = nearestCornerIdx(state.photoCorners, x, y, cvPhoto);
+  if (ci !== -1){ e.preventDefault(); state.photoCorners.splice(ci,1); updateStep(); drawAll(); saveLS(); return; }
+  const cri = nearestCornerIdx(state.photoRoofCorners, x, y, cvPhoto);
+  if (cri !== -1){ e.preventDefault(); state.photoRoofCorners.splice(cri,1); updateStep(); drawAll(); saveLS(); }
+});
+
+// =============================================================
+// Box management
+// =============================================================
+function getStroke(b){ return b.stroke || b.color; }
+function addBox(points){
+  const id = document.getElementById('nextId').value || ('vlak'+(state.boxes.length+1));
+  const color = document.getElementById('nextColor').value;
+  const useStroke = document.getElementById('nextStrokeOn').checked;
+  const stroke = useStroke ? document.getElementById('nextStroke').value : null;
+  const box = { id, color, points };
+  if (stroke) box.stroke = stroke;
+  state.boxes.push(box);
+  const m = id.match(/^(\d+)$/);
+  if (m){
+    const n = (parseInt(m[1],10)+1).toString().padStart(m[1].length,'0');
+    document.getElementById('nextId').value = n;
+  }
+  renderBoxList(); updateStep(); drawAll(); saveLS();
+}
+function deleteBox(idx){ state.boxes.splice(idx,1); renderBoxList(); updateStep(); drawAll(); saveLS(); }
+function renameBox(idx){ renumberBox(idx); }
+window.deleteBox = deleteBox;
+window.renameBox = renameBox;
+function renderBoxList(){
+  const el = document.getElementById('boxlist');
+  const n = state.boxes.length;
+  const bulk = `
+    <span class="bulk">
+      <label>vul alle <input type="color" id="bulkFill" value="#d97757"></label>
+      <label>rand alle <input type="color" id="bulkStroke" value="#2f3137"></label>
+      <button class="alt tiny" id="bulkResetStroke">rand = vul</button>
+    </span>`;
+  if (!n){ el.innerHTML = `<h3>Vlakken <span class="count">0</span>${bulk}</h3><div class="empty" style="position:static;padding:20px">nog geen vlakken</div>`; bindBulk(); return; }
+  let h = `<h3>Vlakken <span class="count">${n}</span>${bulk}</h3><table><thead><tr><th>vul</th><th>rand</th><th>id</th><th>type</th><th>punten</th><th></th></tr></thead><tbody>`;
+  state.boxes.forEach((b,i)=>{
+    h += `<tr>
+      <td><input type="color" class="rowColor" value="${b.color}" onchange="setBoxFill(${i}, this.value)"></td>
+      <td><input type="color" class="rowColor" value="${getStroke(b)}" onchange="setBoxStroke(${i}, this.value)"></td>
+      <td><b>${b.id}</b></td>
+      <td>${b.points.length===4?'rect':'poly'}</td>
+      <td>${b.points.length}</td>
+      <td>
+        <button class="alt tiny" onclick="renameBox(${i})">hernoem</button>
+        <button class="danger tiny" onclick="deleteBox(${i})">×</button>
+      </td>
+    </tr>`;
+  });
+  h += '</tbody></table>';
+  el.innerHTML = h;
+  bindBulk();
+}
+function bindBulk(){
+  const f = document.getElementById('bulkFill');
+  const s = document.getElementById('bulkStroke');
+  const rb = document.getElementById('bulkResetStroke');
+  if (f) f.onchange = e => { state.boxes.forEach(b => b.color = e.target.value); renderBoxList(); drawAll(); saveLS(); };
+  if (s) s.onchange = e => { state.boxes.forEach(b => b.stroke = e.target.value); renderBoxList(); drawAll(); saveLS(); };
+  if (rb) rb.onclick = () => { state.boxes.forEach(b => delete b.stroke); renderBoxList(); drawAll(); saveLS(); };
+}
+window.setBoxFill = (i, v) => { state.boxes[i].color = v; drawAll(); saveLS(); };
+window.setBoxStroke = (i, v) => { state.boxes[i].stroke = v; drawAll(); saveLS(); };
+
+// =============================================================
+// Reset/wis-knoppen
+// =============================================================
+document.getElementById('resetCorners').onclick = () => { state.planCorners=[]; state.photoCorners=[]; state.photoRoofCorners=[]; updateStep(); drawAll(); saveLS(); };
+document.getElementById('undoCorner').onclick = () => {
+  if (state.photoRoofCorners.length > 0) state.photoRoofCorners.pop();
+  else if (state.photoCorners.length > 0) state.photoCorners.pop();
+  else if (state.planCorners.length > 0) state.planCorners.pop();
+  updateStep(); drawAll(); saveLS();
+};
+document.getElementById('clearBoxes').onclick = () => { if (confirm('Alle vlakken wissen?')) { state.boxes=[]; renderBoxList(); updateStep(); drawAll(); saveLS(); } };
+document.getElementById('clearAll').onclick = () => {
+  if (!confirm('ALLES wissen? Plattegrond, foto, hoeken én vlakken.')) return;
+  state.planImg = null; state.photoImg = null;
+  state.covers = []; state.coverPts = [];
+  state.planCorners = []; state.photoCorners = []; state.photoRoofCorners = [];
+  state.boxes = [];
+  cvPlan.width = 0; cvPlan.height = 0;
+  cvPhoto.width = 0; cvPhoto.height = 0;
+  document.getElementById('planEmpty').style.display = '';
+  document.getElementById('photoEmpty').style.display = '';
+  document.getElementById('upPlan').value = '';
+  document.getElementById('upPhoto').value = '';
+  document.getElementById('planInfo').textContent = '';
+  document.getElementById('photoInfo').textContent = '';
+  document.getElementById('nextId').value = '01';
+  state.zoomPlan='fit'; state.zoomPhoto='fit'; state.panPlan={x:0,y:0}; state.panPhoto={x:0,y:0};
+  applyZoom('plan'); applyZoom('photo');
+  try { localStorage.removeItem(LS_KEY); } catch(e){}
+  idbDel('planSrc').catch(()=>{}); idbDel('photoSrc').catch(()=>{});
+  renderBoxList(); updateStep(); drawAll();
+};
+
+// =============================================================
+// Homography
+// =============================================================
+function homography(src, dst){
+  const A=[], b=[];
+  for (let i=0;i<4;i++){
+    const [x,y]=src[i], [u,v]=dst[i];
+    A.push([x,y,1,0,0,0,-u*x,-u*y]); b.push(u);
+    A.push([0,0,0,x,y,1,-v*x,-v*y]); b.push(v);
+  }
+  const n=8;
+  for (let i=0;i<n;i++){
+    let mx=i; for (let k=i+1;k<n;k++) if (Math.abs(A[k][i])>Math.abs(A[mx][i])) mx=k;
+    [A[i],A[mx]]=[A[mx],A[i]]; [b[i],b[mx]]=[b[mx],b[i]];
+    for (let k=i+1;k<n;k++){
+      const f=A[k][i]/A[i][i];
+      for (let j=i;j<n;j++) A[k][j]-=f*A[i][j];
+      b[k]-=f*b[i];
+    }
+  }
+  const h=new Array(9).fill(0); h[8]=1;
+  for (let i=n-1;i>=0;i--){
+    let s=b[i]; for (let j=i+1;j<n;j++) s-=A[i][j]*h[j];
+    h[i]=s/A[i][i];
+  }
+  return h;
+}
+function applyH(H, x, y){
+  const w = H[6]*x+H[7]*y+H[8];
+  return [(H[0]*x+H[1]*y+H[2])/w, (H[3]*x+H[4]*y+H[5])/w];
+}
+function getH(){
+  if (state.planCorners.length===4 && state.photoCorners.length===4){
+    return homography(state.planCorners, state.photoCorners);
+  }
+  return null;
+}
+function getHroof(){
+  if (state.planCorners.length===4 && state.photoRoofCorners.length===4){
+    return homography(state.planCorners, state.photoRoofCorners);
+  }
+  return null;
+}
+// Signed area: > 0 = CCW, < 0 = CW. In canvas (y-down) een 'CW poly' ziet er voor jou CCW uit.
+function signedArea(pts){
+  let s=0;
+  for (let i=0;i<pts.length;i++){
+    const a=pts[i], b=pts[(i+1)%pts.length];
+    s += a[0]*b[1] - b[0]*a[1];
+  }
+  return s/2;
+}
+
+// =============================================================
+// Drawing
+// =============================================================
+function drawCornerMarks(ctx, pts, names=['NW','NE','SE','SW'], color='#d97757', prefix=''){
+  const sf = Math.max(1, ctx.canvas.width / 600);
+  const mark = (+document.getElementById('markerSize').value)/100;
+  const r = 8 * sf * mark;
+  const fs = Math.max(10, Math.round(16*sf*mark));
+  pts.forEach((p,i)=>{
+    ctx.fillStyle=color; ctx.beginPath(); ctx.arc(p[0],p[1],r,0,Math.PI*2); ctx.fill();
+    ctx.lineWidth=2; ctx.strokeStyle='white'; ctx.stroke();
+    ctx.fillStyle='#fff'; ctx.font=`bold ${fs}px Nunito,sans-serif`; ctx.fillText(prefix+names[i], p[0]+r+2, p[1]-r/2);
+  });
+}
+// =============================================================
+// Echt 3D: knip weg wat achter een dichterbij gelegen box valt
+// =============================================================
+// Werkt van voor naar achter: elk vlak = vlak min alles wat er al vóór ligt;
+// daarna telt het vlak zelf mee als afdekking voor alles daarachter.
+// ponytail: diepte = gemiddelde scherm-Y van de vloer per box (zelfde sortering als de rest
+// van de tool). Klopt voor rijen units; boxen die op de plattegrond overlappen of een
+// hol (L-vormig) grondvlak hebben kunnen een fout randje geven.
+const FACE_OPACITY = { dak: 0.30, wand: 0.22, vloer: 0.18 };
+function real3DFaces(sorted, Hr, showFloor, showWalls, showRoof){
+  const pc = window.polygonClipping;
+  if (!pc) return null; // bibliotheek niet geladen (offline) → val terug op gewone 3D
+  // Afdekvlakken (gebouwen op de voorgrond) dekken vanaf het begin alles af.
+  let cover = [];
+  state.covers.forEach(c=>{
+    const poly = [[...c, c[0]]];
+    cover = cover.length ? pc.union(cover, poly) : [poly];
+  });
+  const out = new Map();
+  [...sorted].reverse().forEach(({b, fp})=>{          // sorted = achter→voor, dus omdraaien
+    const rp = b.points.map(([x,y])=>applyH(Hr, x, y));
+    const faces = [];
+    if (showRoof) faces.push({kind:'dak', pts: rp});
+    if (showWalls){
+      for (let i=0;i<fp.length;i++){
+        const j=(i+1)%fp.length;
+        const quad = [fp[i], fp[j], rp[j], rp[i]];
+        if (signedArea(quad) > 0) faces.push({kind:'wand', pts: quad});
+      }
+    }
+    if (showFloor) faces.push({kind:'vloer', pts: fp}); // na dak/wanden: eigen box dekt de vloer af
+    const visible = [];
+    faces.forEach(f=>{
+      const poly = [[...f.pts, f.pts[0]]];
+      const mp = cover.length ? pc.difference(poly, cover) : [poly];
+      if (mp.length) visible.push({kind: f.kind, mp});
+      cover = cover.length ? pc.union(cover, poly) : [poly];
+    });
+    out.set(b, {rp, faces: visible});
+  });
+  return out;
+}
+function drawMulti(ctx, mp, color, fillOp, lineW, strokeColor){
+  ctx.beginPath();
+  mp.forEach(poly=>poly.forEach(ring=>{
+    ring.forEach((p,i)=> i? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1]));
+    ctx.closePath();
+  }));
+  ctx.globalAlpha = fillOp; ctx.fillStyle = color; ctx.fill('evenodd');
+  ctx.globalAlpha = 1; ctx.strokeStyle = strokeColor || color; ctx.lineWidth = lineW; ctx.lineJoin='round'; ctx.stroke();
+}
+function multiToPathD(mp){
+  return mp.map(poly=>poly.map(r=>'M'+r.map(p=>p[0].toFixed(1)+','+p[1].toFixed(1)).join('L')+'Z').join('')).join('');
+}
+function drawPoly(ctx, pts, color, fillOp, lineW, label, strokeColor){
+  ctx.beginPath();
+  pts.forEach((p,i)=> i? ctx.lineTo(p[0],p[1]) : ctx.moveTo(p[0],p[1]));
+  ctx.closePath();
+  ctx.globalAlpha = fillOp; ctx.fillStyle = color; ctx.fill();
+  ctx.globalAlpha = 1; ctx.strokeStyle = strokeColor || color; ctx.lineWidth = lineW; ctx.lineJoin='round'; ctx.stroke();
+  if (label){
+    const cx = pts.reduce((a,p)=>a+p[0],0)/pts.length;
+    const cy = pts.reduce((a,p)=>a+p[1],0)/pts.length;
+    const sf = Math.max(1, ctx.canvas.width/600);
+    const lblScale = (+document.getElementById('labelSize').value)/100;
+    const fs = Math.max(6, Math.round(14*sf*lblScale));
+    ctx.font=`700 ${fs}px Nunito,sans-serif`;
+    const w = ctx.measureText(label).width;
+    ctx.globalAlpha = 0.75; ctx.fillStyle='#2f3137'; ctx.beginPath();
+    const padX=fs*0.4, padY=fs*0.25;
+    const rx = cx-w/2-padX, ry=cy-fs/2-padY, rw=w+padX*2, rh=fs+padY*2;
+    if (ctx.roundRect) ctx.roundRect(rx,ry,rw,rh,fs*0.3); else ctx.rect(rx,ry,rw,rh);
+    ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle='#fff'; ctx.fillText(label, cx-w/2, cy+fs/3);
+  }
+}
+function drawAll(){
+  const op = document.getElementById('opacity').value/100;
+  const lw = parseFloat(document.getElementById('lineW').value);
+  const showL = document.getElementById('showLabels').checked;
+
+  if (state.planImg){
+    ctxPlan.clearRect(0,0,cvPlan.width,cvPlan.height);
+    ctxPlan.drawImage(state.planImg, 0, 0);
+    state.boxes.forEach(b=> drawPoly(ctxPlan, b.points, b.color, op*0.30, lw, showL?b.id:null, getStroke(b)));
+    if (state.mode === 'draw' || state.mode === 'poly'){
+      const sf = Math.max(1, cvPlan.width/600);
+      const r = 5 * sf;
+      state.boxes.forEach(b=>{
+        b.points.forEach(p=>{
+          ctxPlan.fillStyle = '#fff'; ctxPlan.strokeStyle = getStroke(b); ctxPlan.lineWidth = 2*sf;
+          ctxPlan.beginPath(); ctxPlan.arc(p[0],p[1],r,0,Math.PI*2); ctxPlan.fill(); ctxPlan.stroke();
+        });
+      });
+    }
+    drawCornerMarks(ctxPlan, state.planCorners);
+    if (state.drawStart && state.dragNow){
+      const a=state.drawStart, c=state.dragNow;
+      ctxPlan.strokeStyle = document.getElementById('nextColor').value;
+      ctxPlan.lineWidth = lw; ctxPlan.setLineDash([6,4]);
+      ctxPlan.strokeRect(Math.min(a[0],c[0]),Math.min(a[1],c[1]),Math.abs(c[0]-a[0]),Math.abs(c[1]-a[1]));
+      ctxPlan.setLineDash([]);
+    }
+    if (state.polyPts.length){
+      const c = document.getElementById('nextColor').value;
+      ctxPlan.strokeStyle=c; ctxPlan.lineWidth=lw; ctxPlan.setLineDash([6,4]);
+      ctxPlan.beginPath();
+      state.polyPts.forEach((p,i)=> i?ctxPlan.lineTo(p[0],p[1]):ctxPlan.moveTo(p[0],p[1]));
+      ctxPlan.stroke(); ctxPlan.setLineDash([]);
+      state.polyPts.forEach(p=>{
+        ctxPlan.fillStyle=c; ctxPlan.beginPath(); ctxPlan.arc(p[0],p[1],4,0,Math.PI*2); ctxPlan.fill();
+      });
+    }
+  }
+
+  if (state.photoImg){
+    ctxPhoto.clearRect(0,0,cvPhoto.width,cvPhoto.height);
+    ctxPhoto.drawImage(state.photoImg, 0, 0);
+    const H = getH();
+    const Hr = getHroof();
+    const scaleF = Math.max(1, cvPhoto.width / 600);
+    const lwPhoto = lw * scaleF;
+    const use3D = document.getElementById('show3D').checked && H && Hr;
+    const showFloor = document.getElementById('showFloor').checked;
+    const showWalls = document.getElementById('showWalls').checked;
+    const showRoof  = document.getElementById('showRoof').checked;
+
+    if (H){
+      // back-to-front sortering — verre vlakken eerst
+      const sorted = state.boxes.map((b,i)=>{
+        const fp = b.points.map(([x,y])=>applyH(H,x,y));
+        const avgY = fp.reduce((s,p)=>s+p[1],0)/fp.length;
+        return { b, i, fp, avgY };
+      }).sort((a,b)=> a.avgY - b.avgY);
+      const faces3D = use3D && document.getElementById('real3D').checked
+        ? real3DFaces(sorted, Hr, showFloor, showWalls, showRoof) : null;
+
+      sorted.forEach(({b, fp})=>{
+        const fillColor = b.color;
+        const strokeColor = getStroke(b);
+        const label = showL ? b.id : null;
+
+        if (!use3D){
+          drawPoly(ctxPhoto, fp, fillColor, op*0.25, lwPhoto, label, strokeColor);
+          return;
+        }
+
+        const rp = b.points.map(([x,y])=>applyH(Hr, x, y));
+
+        if (faces3D){
+          faces3D.get(b).faces.forEach(f=> drawMulti(ctxPhoto, f.mp, fillColor, op*FACE_OPACITY[f.kind], lwPhoto, strokeColor));
+          if (label) drawPoly(ctxPhoto, rp, fillColor, 0, 0, label, strokeColor);
+          return;
+        }
+
+        if (showFloor){
+          drawPoly(ctxPhoto, fp, fillColor, op*0.18, lwPhoto*0.7, null, strokeColor);
+        }
+        if (showWalls){
+          for (let i=0;i<fp.length;i++){
+            const j=(i+1)%fp.length;
+            const quad = [fp[i], fp[j], rp[j], rp[i]];
+            if (signedArea(quad) <= 0) continue;
+            ctxPhoto.beginPath();
+            quad.forEach((p,k)=> k? ctxPhoto.lineTo(p[0],p[1]) : ctxPhoto.moveTo(p[0],p[1]));
+            ctxPhoto.closePath();
+            ctxPhoto.globalAlpha = op*0.22;
+            ctxPhoto.fillStyle = fillColor;
+            ctxPhoto.fill();
+            ctxPhoto.globalAlpha = 1;
+            ctxPhoto.strokeStyle = strokeColor;
+            ctxPhoto.lineWidth = lwPhoto;
+            ctxPhoto.lineJoin='round';
+            ctxPhoto.stroke();
+          }
+        }
+        if (showRoof){
+          drawPoly(ctxPhoto, rp, fillColor, op*0.30, lwPhoto, label, strokeColor);
+        } else if (label){
+          drawPoly(ctxPhoto, rp, fillColor, 0, 0, label, strokeColor);
+        }
+      });
+    }
+    // Afdekvlakken: grijs gestreept, alleen in de tool (niet in de export)
+    if (state.covers.length || state.coverPts.length){
+      ctxPhoto.save();
+      ctxPhoto.setLineDash([6*scaleF, 4*scaleF]);
+      ctxPhoto.lineWidth = Math.max(1, lwPhoto*0.75);
+      ctxPhoto.strokeStyle = '#2f3137';
+      state.covers.forEach(c=>{
+        ctxPhoto.beginPath();
+        c.forEach((p,i)=> i? ctxPhoto.lineTo(p[0],p[1]) : ctxPhoto.moveTo(p[0],p[1]));
+        ctxPhoto.closePath();
+        ctxPhoto.fillStyle = 'rgba(47,49,55,0.25)'; ctxPhoto.fill(); ctxPhoto.stroke();
+      });
+      if (state.coverPts.length){
+        ctxPhoto.beginPath();
+        state.coverPts.forEach((p,i)=> i? ctxPhoto.lineTo(p[0],p[1]) : ctxPhoto.moveTo(p[0],p[1]));
+        ctxPhoto.stroke();
+        ctxPhoto.setLineDash([]); ctxPhoto.fillStyle = '#2f3137';
+        state.coverPts.forEach(p=>{ ctxPhoto.beginPath(); ctxPhoto.arc(p[0],p[1],4*scaleF,0,Math.PI*2); ctxPhoto.fill(); });
+      }
+      ctxPhoto.restore();
+    }
+    // verticale lijntjes tussen elk grond-hoek en zijn dak-hoek (visuele aanwijzing)
+    if (state.photoCorners.length === 4 && state.photoRoofCorners.length === 4){
+      ctxPhoto.strokeStyle = 'rgba(60,140,200,0.6)';
+      ctxPhoto.lineWidth = Math.max(1, lwPhoto*0.5);
+      ctxPhoto.setLineDash([4*scaleF, 4*scaleF]);
+      for (let i=0;i<4;i++){
+        ctxPhoto.beginPath();
+        ctxPhoto.moveTo(state.photoCorners[i][0], state.photoCorners[i][1]);
+        ctxPhoto.lineTo(state.photoRoofCorners[i][0], state.photoRoofCorners[i][1]);
+        ctxPhoto.stroke();
+      }
+      ctxPhoto.setLineDash([]);
+    }
+    drawCornerMarks(ctxPhoto, state.photoCorners, ['NW','NE','SE','SW'], '#d97757');
+    drawCornerMarks(ctxPhoto, state.photoRoofCorners, ['NW','NE','SE','SW'], '#3c8cd0', '↑');
+  }
+}
+['opacity','lineW','markerSize','labelSize','showLabels','show3D','real3D','showFloor','showWalls','showRoof'].forEach(id=>{
+  document.getElementById(id).addEventListener('input', drawAll);
+  document.getElementById(id).addEventListener('change', drawAll);
+});
+
+// =============================================================
+// Export
+// =============================================================
+function buildSvg(){
+  const H = getH();
+  const Hr = getHroof();
+  if (!H){ alert('Eerst de 4 plan- en 4 grond-hoeken klikken'); return; }
+  if (!state.boxes.length){ alert('Nog geen vlakken'); return; }
+  const W = cvPhoto.width, Hh = cvPhoto.height;
+  const use3D = document.getElementById('show3D').checked && Hr;
+  // Uitsnede: neem het stuk van de foto dat nu zichtbaar is in het foto-paneel.
+  // De vlak-coördinaten blijven gelijk; de viewBox schuift mee en de foto zelf
+  // wordt ook bijgesneden, zodat het bestand kleiner wordt.
+  let vb = [0, 0, W, Hh], imgSrc = state.photoImg.src;
+  if (document.getElementById('cropView').checked){
+    const c = cvPhoto.getBoundingClientRect(), w = wrapPhoto.getBoundingClientRect();
+    const sx = W / c.width, sy = Hh / c.height;
+    const x0 = Math.max(0, Math.floor((w.left   - c.left) * sx));
+    const y0 = Math.max(0, Math.floor((w.top    - c.top)  * sy));
+    const x1 = Math.min(W,  Math.ceil((w.right  - c.left) * sx));
+    const y1 = Math.min(Hh, Math.ceil((w.bottom - c.top)  * sy));
+    if (x1 - x0 < 10 || y1 - y0 < 10){ alert('Geen foto in beeld om uit te snijden'); return; }
+    vb = [x0, y0, x1 - x0, y1 - y0];
+    const tmp = document.createElement('canvas');
+    tmp.width = vb[2]; tmp.height = vb[3];
+    tmp.getContext('2d').drawImage(state.photoImg, x0, y0, vb[2], vb[3], 0, 0, vb[2], vb[3]);
+    const isJpg = /^data:image\/jpe?g/i.test(state.photoImg.src);
+    imgSrc = isJpg ? tmp.toDataURL('image/jpeg', 0.92) : tmp.toDataURL('image/png');
+  }
+  let svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}">\n`;
+  svg += `  <image href="${imgSrc}" x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}"/>\n`;
+
+  // back-to-front
+  const sorted = state.boxes.map((b,i)=>{
+    const fp = b.points.map(([x,y])=>applyH(H,x,y));
+    const avgY = fp.reduce((s,p)=>s+p[1],0)/fp.length;
+    return { b, fp, avgY };
+  }).sort((a,b)=> a.avgY - b.avgY);
+  // Export bevat altijd wanden + dak (geen vloer), net als de gewone 3D-export.
+  const faces3D = use3D && document.getElementById('real3D').checked
+    ? real3DFaces(sorted, Hr, false, true, true) : null;
+
+  sorted.forEach(({b, fp})=>{
+    if (faces3D){
+      svg += `  <g id="box-${b.id}">\n`;
+      faces3D.get(b).faces.forEach(f=>{
+        svg += `    <path class="${f.kind}" d="${multiToPathD(f.mp)}" fill-rule="evenodd" fill="${b.color}" fill-opacity="${FACE_OPACITY[f.kind]}" stroke="${getStroke(b)}" stroke-width="2"/>\n`;
+      });
+      svg += `  </g>\n`;
+      return;
+    }
+    const fmt = pts => pts.map(p=>p.map(v=>v.toFixed(1)).join(',')).join(' ');
+    if (!use3D){
+      svg += `  <polygon id="box-${b.id}" points="${fmt(fp)}" fill="${b.color}" fill-opacity="0.20" stroke="${getStroke(b)}" stroke-width="2"/>\n`;
+      return;
+    }
+    const rp = b.points.map(([x,y])=>applyH(Hr, x, y));
+    svg += `  <g id="box-${b.id}">\n`;
+    // wanden (alleen camera-facing)
+    for (let i=0;i<fp.length;i++){
+      const j=(i+1)%fp.length;
+      const quad = [fp[i], fp[j], rp[j], rp[i]];
+      if (signedArea(quad) <= 0) continue;
+      svg += `    <polygon class="wand" points="${fmt(quad)}" fill="${b.color}" fill-opacity="0.22" stroke="${getStroke(b)}" stroke-width="2"/>\n`;
+    }
+    // dak
+    svg += `    <polygon class="dak" points="${fmt(rp)}" fill="${b.color}" fill-opacity="0.30" stroke="${getStroke(b)}" stroke-width="2"/>\n`;
+    svg += `  </g>\n`;
+  });
+  svg += `</svg>\n`;
+  return svg;
+}
+document.getElementById('exportSvg').onclick = () => {
+  const svg = buildSvg();
+  if (!svg) return;
+  const blob = new Blob([svg], {type:'image/svg+xml'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='vlakken-3d-overlay.svg'; a.click();
+};
+document.getElementById('exportPng').onclick = () => {
+  cvPhoto.toBlob(b => {
+    const a=document.createElement('a'); a.href=URL.createObjectURL(b); a.download='vlakken-overlay.png'; a.click();
+  });
+};
+
+// =============================================================
+// Save / load JSON + IndexedDB
+// =============================================================
+const DB_NAME = 'boxmapper.v1';
+const STORE = 'images';
+function idbOpen(){
+  return new Promise((res, rej)=>{
+    const req = indexedDB.open(DB_NAME, 1);
+    req.onupgradeneeded = e => { const db=e.target.result; if(!db.objectStoreNames.contains(STORE)) db.createObjectStore(STORE); };
+    req.onsuccess = e => res(e.target.result);
+    req.onerror = e => rej(e.target.error);
+  });
+}
+async function idbSet(key, val){ const db = await idbOpen(); return new Promise((res, rej)=>{ const tx=db.transaction(STORE,'readwrite'); tx.objectStore(STORE).put(val, key); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); }
+async function idbGet(key){ const db = await idbOpen(); return new Promise((res, rej)=>{ const tx=db.transaction(STORE,'readonly'); const r=tx.objectStore(STORE).get(key); r.onsuccess=()=>res(r.result); r.onerror=()=>rej(r.error); }); }
+async function idbDel(key){ const db = await idbOpen(); return new Promise((res, rej)=>{ const tx=db.transaction(STORE,'readwrite'); tx.objectStore(STORE).delete(key); tx.oncomplete=()=>res(); tx.onerror=()=>rej(tx.error); }); }
+
+const LS_KEY = 'boxmapper.project.v3';
+function saveLS(){
+  if (EMBED){ state.dirty = true; return; } // embed: opslaan gaat via de plugin
+  const data = { planCorners: state.planCorners, photoCorners: state.photoCorners, photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers };
+  try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch(e){ console.warn('saveLS', e); }
+}
+async function loadAll(){
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (raw){
+      const d = JSON.parse(raw);
+      state.boxes = d.boxes || [];
+      state.planCorners = d.planCorners || [];
+      state.photoCorners = d.photoCorners || [];
+      state.photoRoofCorners = d.photoRoofCorners || [];
+      state.covers = d.covers || [];
+    }
+  } catch(e){ console.warn(e); }
+  try {
+    const planSrc = await idbGet('planSrc');
+    const photoSrc = await idbGet('photoSrc');
+    const restoreImg = (src, target) => new Promise(res => {
+      if (!src) return res();
+      const img = new Image();
+      img.onload = () => {
+        state[target] = img;
+        const cv = target==='planImg' ? cvPlan : cvPhoto;
+        const empty = document.getElementById(target==='planImg'?'planEmpty':'photoEmpty');
+        const info = document.getElementById(target==='planImg'?'planInfo':'photoInfo');
+        cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+        empty.style.display = 'none';
+        info.textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+        applyZoom(target==='planImg' ? 'plan' : 'photo');
+        res();
+      };
+      img.onerror = res;
+      img.src = src;
+    });
+    await restoreImg(planSrc, 'planImg');
+    await restoreImg(photoSrc, 'photoImg');
+  } catch(e){ console.warn('idb load', e); }
+  renderBoxList(); updateStep(); drawAll();
+}
+
+document.getElementById('saveJson').onclick = () => {
+  const d = { planCorners: state.planCorners, photoCorners: state.photoCorners, photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers };
+  const blob = new Blob([JSON.stringify(d, null, 2)], {type:'application/json'});
+  const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='boxmapper-3d-project.json'; a.click();
+};
+document.getElementById('loadJson').onchange = e => {
+  const f = e.target.files[0]; if (!f) return;
+  const r = new FileReader();
+  r.onload = ev => {
+    try {
+      const d = JSON.parse(ev.target.result);
+      state.planCorners = d.planCorners || [];
+      state.photoCorners = d.photoCorners || [];
+      state.photoRoofCorners = d.photoRoofCorners || [];
+      state.boxes = d.boxes || [];
+      state.covers = d.covers || [];
+      renderBoxList(); updateStep(); drawAll(); saveLS();
+    } catch(err){ alert('Ongeldig JSON'); }
+  };
+  r.readAsText(f);
+};
+
+// =============================================================
+// Zoom + pan (canvas inside hidden-overflow wrap, transform: scale + translate)
+// =============================================================
+function applyZoom(side){
+  const cv = side==='plan' ? cvPlan : cvPhoto;
+  const wrap = side==='plan' ? wrapPlan : wrapPhoto;
+  const inner = side==='plan' ? innerPlan : innerPhoto;
+  const lbl = document.getElementById(side==='plan' ? 'zoomLblPlan' : 'zoomLblPhoto');
+  const z = state[side==='plan' ? 'zoomPlan' : 'zoomPhoto'];
+  const pan = state[side==='plan' ? 'panPlan' : 'panPhoto'];
+  if (!cv.width || !cv.height){ lbl.textContent = '—'; inner.style.transform = 'none'; return; }
+  let scale;
+  if (z === 'fit'){
+    const aw = wrap.clientWidth, ah = wrap.clientHeight;
+    scale = Math.min(aw / cv.width, ah / cv.height) * 0.96;
+    // center
+    pan.x = (aw - cv.width * scale) / 2;
+    pan.y = (ah - cv.height * scale) / 2;
+    lbl.textContent = 'fit';
+  } else {
+    scale = z;
+    lbl.textContent = Math.round(scale*100) + '%';
+  }
+  inner.style.transform = `translate(${pan.x}px, ${pan.y}px) scale(${scale})`;
+  inner.style.width = cv.width + 'px';
+  inner.style.height = cv.height + 'px';
+}
+document.querySelectorAll('button[data-zoom]').forEach(b=>{
+  b.onclick = () => {
+    const side = b.dataset.zoom;
+    const act = b.dataset.act;
+    const cv = side==='plan' ? cvPlan : cvPhoto;
+    const wrap = side==='plan' ? wrapPlan : wrapPhoto;
+    const key = side==='plan' ? 'zoomPlan' : 'zoomPhoto';
+    let cur = state[key];
+    if (cur === 'fit'){
+      cur = Math.min(wrap.clientWidth / Math.max(1,cv.width), wrap.clientHeight / Math.max(1,cv.height)) * 0.96;
+    }
+    if (act === '+')      state[key] = cur * 1.25;
+    else if (act === '-') state[key] = cur * 0.8;
+    else if (act === 'fit'){ state[key] = 'fit'; }
+    else if (act === '100') state[key] = 1;
+    applyZoom(side);
+  };
+});
+window.addEventListener('resize', () => { applyZoom('plan'); applyZoom('photo'); });
+
+// ctrl+wheel zoom centered on cursor
+function setupWheelZoom(side, cv, wrap){
+  wrap.addEventListener('wheel', e => {
+    if (!(e.ctrlKey || e.metaKey)) return;
+    e.preventDefault();
+    const key = side==='plan' ? 'zoomPlan' : 'zoomPhoto';
+    const panKey = side==='plan' ? 'panPlan' : 'panPhoto';
+    let cur = state[key];
+    if (cur === 'fit'){
+      cur = Math.min(wrap.clientWidth / Math.max(1,cv.width), wrap.clientHeight / Math.max(1,cv.height)) * 0.96;
+    }
+    const factor = e.deltaY < 0 ? 1.15 : 0.87;
+    const newZ = cur * factor;
+    // adjust pan so cursor stays at same image-point
+    const r = wrap.getBoundingClientRect();
+    const mx = e.clientX - r.left, my = e.clientY - r.top;
+    const pan = state[panKey];
+    // image-coord under cursor = (mx - pan.x) / cur
+    const ix = (mx - pan.x) / cur, iy = (my - pan.y) / cur;
+    // after zoom, screen pos of (ix,iy) = pan'.x + ix*newZ ; we want = mx
+    pan.x = mx - ix * newZ;
+    pan.y = my - iy * newZ;
+    state[key] = newZ;
+    applyZoom(side);
+  }, {passive:false});
+}
+setupWheelZoom('plan', cvPlan, wrapPlan);
+setupWheelZoom('photo', cvPhoto, wrapPhoto);
+
+// pan met ctrl/cmd+drag of spatie+drag op de wrap
+function setupPan(side, wrap){
+  wrap.addEventListener('mousedown', e => {
+    if (!(e.ctrlKey || e.metaKey || state.spaceDown)) return;
+    if (e.button !== 0) return;
+    e.preventDefault();
+    const panKey = side==='plan' ? 'panPlan' : 'panPhoto';
+    state.isPanning = { side, start:[e.clientX, e.clientY], origPan: {...state[panKey]} };
+    wrap.classList.add('panning');
+  });
+  wrap.addEventListener('mousemove', e => {
+    // visuele cursor-aanwijzing als pan-modifier ingedrukt
+    if (state.isPanning) return;
+    if (e.ctrlKey || e.metaKey || state.spaceDown) wrap.classList.add('pan-ready');
+    else wrap.classList.remove('pan-ready');
+  });
+}
+setupPan('plan', wrapPlan);
+setupPan('photo', wrapPhoto);
+window.addEventListener('mousemove', e => {
+  if (!state.isPanning) return;
+  const panKey = state.isPanning.side==='plan' ? 'panPlan' : 'panPhoto';
+  const zKey = state.isPanning.side==='plan' ? 'zoomPlan' : 'zoomPhoto';
+  const dx = e.clientX - state.isPanning.start[0];
+  const dy = e.clientY - state.isPanning.start[1];
+  state[panKey].x = state.isPanning.origPan.x + dx;
+  state[panKey].y = state.isPanning.origPan.y + dy;
+  // gebruiker pant → uit fit-modus halen, naar concrete schaal
+  if (state[zKey] === 'fit'){
+    const cv = state.isPanning.side==='plan' ? cvPlan : cvPhoto;
+    const wrap = state.isPanning.side==='plan' ? wrapPlan : wrapPhoto;
+    state[zKey] = Math.min(wrap.clientWidth / Math.max(1,cv.width), wrap.clientHeight / Math.max(1,cv.height)) * 0.96;
+  }
+  applyZoom(state.isPanning.side);
+});
+window.addEventListener('mouseup', () => {
+  if (state.isPanning){
+    const wrap = state.isPanning.side==='plan' ? wrapPlan : wrapPhoto;
+    wrap.classList.remove('panning');
+    state.isPanning = null;
+  }
+});
+window.addEventListener('keydown', e => {
+  if (e.code === 'Space' && !e.repeat){
+    state.spaceDown = true;
+    document.body.style.cursor = 'grab';
+  }
+});
+window.addEventListener('keyup', e => {
+  if (e.code === 'Space'){ state.spaceDown = false; document.body.style.cursor = ''; }
+});
+
+// =============================================================
+// Boxlist resize handle
+// =============================================================
+(() => {
+  const wrap = document.getElementById('boxlistWrap');
+  const handle = document.getElementById('boxlistResize');
+  // restore saved height
+  const savedH = parseInt(localStorage.getItem('boxmapper.boxlistH') || '240', 10);
+  wrap.style.height = savedH + 'px';
+  let dragging = null;
+  handle.addEventListener('mousedown', e => {
+    dragging = { startY: e.clientY, startH: wrap.getBoundingClientRect().height };
+    handle.classList.add('dragging');
+    document.body.style.cursor = 'ns-resize';
+    e.preventDefault();
+  });
+  window.addEventListener('mousemove', e => {
+    if (!dragging) return;
+    const dy = dragging.startY - e.clientY;
+    let h = Math.max(36, Math.min(window.innerHeight*0.7, dragging.startH + dy));
+    wrap.style.height = h + 'px';
+    applyZoom('plan'); applyZoom('photo'); // panes resizen mee
+  });
+  window.addEventListener('mouseup', () => {
+    if (!dragging) return;
+    dragging = null;
+    handle.classList.remove('dragging');
+    document.body.style.cursor = '';
+    localStorage.setItem('boxmapper.boxlistH', parseInt(wrap.style.height, 10));
+  });
+})();
+
+// =============================================================
+// Init
+// =============================================================
+if (!EMBED) loadAll();
+updateStep();
+renderBoxList();
+
+// =============================================================
+// Embed-API voor de plugin (assets/js/birdview-admin.js)
+// =============================================================
+function imageToDataUrl(img){
+  const c = document.createElement('canvas');
+  c.width = img.naturalWidth; c.height = img.naturalHeight;
+  c.getContext('2d').drawImage(img, 0, 0);
+  return /^data:image\/jpe?g/i.test(img.src) ? c.toDataURL('image/jpeg', 0.92) : c.toDataURL('image/png');
+}
+window.boxmapperEmbed = {
+  // Project inladen dat de plugin bij de kaart bewaard heeft.
+  setProject(p, planUrl, photoUrl){
+    p = p || {};
+    state.planCorners = p.planCorners || [];
+    state.photoCorners = p.photoCorners || [];
+    state.photoRoofCorners = p.photoRoofCorners || [];
+    state.boxes = p.boxes || [];
+    state.covers = p.covers || [];
+    const load = (url, target) => new Promise(res => {
+      if (!url) return res();
+      const img = new Image();
+      img.onload = () => {
+        state[target] = img;
+        const cv = target==='planImg' ? cvPlan : cvPhoto;
+        cv.width = img.naturalWidth; cv.height = img.naturalHeight;
+        document.getElementById(target==='planImg'?'planEmpty':'photoEmpty').style.display = 'none';
+        document.getElementById(target==='planImg'?'planInfo':'photoInfo').textContent = `${img.naturalWidth}×${img.naturalHeight}`;
+        applyZoom(target==='planImg' ? 'plan' : 'photo');
+        res();
+      };
+      img.onerror = res;
+      img.src = url;
+    });
+    return Promise.all([load(planUrl, 'planImg'), load(photoUrl, 'photoImg')]).then(()=>{
+      state.dirty = false;
+      renderBoxList(); updateStep(); drawAll();
+    });
+  },
+  getProject(){
+    return { planCorners: state.planCorners, photoCorners: state.photoCorners,
+             photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers };
+  },
+  buildSvg,
+  // Alleen afbeeldingen die sinds het laden/opslaan vervangen zijn (scheelt uploaden).
+  getChangedImages(){
+    return {
+      plan:  state.planImgChanged  && state.planImg  ? imageToDataUrl(state.planImg)  : '',
+      photo: state.photoImgChanged && state.photoImg ? imageToDataUrl(state.photoImg) : '',
+    };
+  },
+  markSaved(){ state.planImgChanged = state.photoImgChanged = false; state.dirty = false; },
+  isDirty(){ return !!(state.dirty || state.planImgChanged || state.photoImgChanged); },
+};
+// "Gebruik deze SVG": de plugin zet hem in de kaart (vervangen of als nieuwe laag).
+document.getElementById('useSvg').onclick = () => {
+  if (window.parent && window.parent.svgmlBirdviewSave)
+    window.parent.svgmlBirdviewSave({ asLayer: document.getElementById('asLayer').checked });
+};
+document.getElementById('downloadSvg').onclick = () => document.getElementById('exportSvg').onclick();
+// Na opslaan als nieuwe laag: vinkje weer uit, anders maak je per ongeluk nóg een laag.
+window.boxmapperEmbed.resetAsLayer = () => { document.getElementById('asLayer').checked = false; };
+
+// Ctrl/Cmd+S in de iframe → opslaan via de plugin (toetsen in een iframe
+// bereiken de WordPress-pagina zelf niet).
+if (EMBED) window.addEventListener('keydown', e => {
+  if ((e.ctrlKey || e.metaKey) && e.key === 's'){
+    e.preventDefault();
+    document.getElementById('useSvg').click(); // zelfde als de knop, incl. het laag-vinkje
+  }
+});
+</script>
+</body>
+</html>

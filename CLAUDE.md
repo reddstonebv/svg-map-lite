@@ -31,7 +31,7 @@ Map data mode (JSON feed vs manual entry) is separate: `_svgml_map_mode` = `json
 | `svgml-panel-builder` | `includes/panel-builder.php` | Info panel field builder |
 | `svgml-filters` | `includes/filters.php` | Filter configuration |
 | `svgml-styles` | `includes/styles.php` | Custom CSS editor (CodeMirror) |
-| `svgml-ai-assistant` | `includes/ai-assistant.php` | AI assistant tab |
+| `svgml-birdview` | `includes/birdview.php` | Birdview maker: tool in iframe (`assets/birdview/index.html`). "Gebruik deze SVG" → AJAX `svgml_birdview_save`: replaces the map SVG or adds it as a new layer. Projects per SVG in `_svgml_birdview_projects` (att ID => project), last edited in `_svgml_birdview_svg_id` |
 
 All tabs share `svgml_render_editor_wrapper()` which reads `map_id` from `$_GET['map_id']`.
 
