@@ -97,6 +97,16 @@
      * @param  {string} text — Text to escape
      * @returns {string}     — Safe HTML string
      */
+    /**
+     * Is deze JSON-waarde "leeg" voor het infopaneel en het overzicht?
+     * Leeg = null, undefined, lege tekst, false of het getal 0. Zulke velden
+     * worden niet getoond (een feed zet onbekende velden vaak op 0 of false).
+     * Let op: de tekst "0" telt niet als leeg, alleen het getal.
+     */
+    window.svgml.isEmptyValue = function( value ) {
+        return value === null || value === undefined || value === '' || value === false || value === 0;
+    };
+
     window.svgml.escapeHtml = function( text ) {
         var map = { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#039;' };
         return String(text).replace(/[&<>"']/g, function(m) { return map[m]; });

@@ -341,7 +341,7 @@
         }
 
         // Skip empty values (except divider and static types handled above)
-        if (value === null || value === undefined || value === '') {
+        if (svgml.isEmptyValue(value)) {
             return '';
         }
 
@@ -468,7 +468,7 @@
         $.each(fields, function(i, fieldName) {
             if (!obj.hasOwnProperty(fieldName)) return true; // continue
             var value = obj[fieldName];
-            if (value === null || value === undefined || value === '') return true;
+            if (svgml.isEmptyValue(value)) return true;
 
             var label = svgml_humanizeFieldName(fieldName);
 
@@ -646,7 +646,7 @@
                         var type  = block.type  || 'text';
                         var label = block.label || '';
                         var value = (field && obj.hasOwnProperty(field)) ? obj[field] : null;
-                        if (value === null || value === undefined || value === '') return;
+                        if (svgml.isEmptyValue(value)) return;
                         var isHtml = !!(block.html);
                         rowHtml += svgml_renderOverviewBlock(type, field, value, label, obj, isHtml);
                     });
@@ -711,7 +711,7 @@
                         var type  = block.type  || 'text';
                         var label = block.label || '';
                         var value = (field && obj.hasOwnProperty(field)) ? obj[field] : null;
-                        if (value === null || value === undefined || value === '') return;
+                        if (svgml.isEmptyValue(value)) return;
                         var isHtml = !!(block.html);
                         rowHtml += svgml_renderOverviewBlock(type, field, value, label, obj, isHtml);
                     });
