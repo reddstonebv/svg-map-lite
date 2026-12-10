@@ -1264,7 +1264,14 @@ function drawAll(){
 // =============================================================
 // Export
 // =============================================================
-function buildSvg(){
+// opts.photoHref: verwijs naar de foto in plaats van hem in te sluiten. De plugin
+// gebruikt dit: de SVG staat inline in de pagina, en een ingesloten foto (base64)
+// zou die HTML megabytes groter maken. Als los bestand wordt de foto gewoon
+// door de browser gecachet en blijft de SVG een paar kB.
+// Zonder photoHref (Export/Download SVG) zit de foto erin, zodat het bestand op
+// zichzelf werkt.
+function buildSvg(opts){
+  opts = opts || {};
   const H = getH();
   const Hr = getHroof();
   if (!H){ alert('Eerst de 4 plan- en 4 grond-hoeken klikken'); return; }
@@ -1275,6 +1282,9 @@ function buildSvg(){
   // De vlak-coördinaten blijven gelijk; de viewBox schuift mee en de foto zelf
   // wordt ook bijgesneden, zodat het bestand kleiner wordt.
   let vb = [0, 0, W, Hh], imgSrc = state.photoImg.src;
+  // Een geüploade foto die geen JPG is (PNG, WebP) als JPG insluiten: scheelt vaak
+  // vele MB's. Een URL (al op de server) blijft een URL.
+  if (!opts.photoHref && /^data:image\/(?!jpe?g)/i.test(imgSrc)) imgSrc = imageToDataUrl(state.photoImg, true);
   if (document.getElementById('cropView').checked){
     const c = cvPhoto.getBoundingClientRect(), w = wrapPhoto.getBoundingClientRect();
     const sx = W / c.width, sy = Hh / c.height;
@@ -1284,14 +1294,22 @@ function buildSvg(){
     const y1 = Math.min(Hh, Math.ceil((w.bottom - c.top)  * sy));
     if (x1 - x0 < 10 || y1 - y0 < 10){ alert('Geen foto in beeld om uit te snijden'); return; }
     vb = [x0, y0, x1 - x0, y1 - y0];
+  }
+  if (document.getElementById('cropView').checked && !opts.photoHref){
+    const [x0, y0] = vb;
     const tmp = document.createElement('canvas');
     tmp.width = vb[2]; tmp.height = vb[3];
     tmp.getContext('2d').drawImage(state.photoImg, x0, y0, vb[2], vb[3], 0, 0, vb[2], vb[3]);
-    const isJpg = /^data:image\/jpe?g/i.test(state.photoImg.src);
-    imgSrc = isJpg ? tmp.toDataURL('image/jpeg', 0.92) : tmp.toDataURL('image/png');
+    // Foto altijd als JPG: als PNG wordt een birdview-foto vaak 5–10× groter.
+    imgSrc = tmp.toDataURL('image/jpeg', 0.9);
   }
   let svg = `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" viewBox="${vb.join(' ')}">\n`;
-  svg += `  <image href="${imgSrc}" x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}"/>\n`;
+  if (opts.photoHref){
+    // Hele foto op zijn plek; de viewBox laat bij 'uitsnede' alleen het gekozen stuk zien.
+    svg += `  <image href="${opts.photoHref}" x="0" y="0" width="${W}" height="${Hh}"/>\n`;
+  } else {
+    svg += `  <image href="${imgSrc}" x="${vb[0]}" y="${vb[1]}" width="${vb[2]}" height="${vb[3]}"/>\n`;
+  }
 
   // back-to-front
   const sorted = state.boxes.map((b,i)=>{
@@ -1598,11 +1616,12 @@ renderBoxList();
 // =============================================================
 // Embed-API voor de plugin (assets/js/birdview-admin.js)
 // =============================================================
-function imageToDataUrl(img){
+// asJpg: foto's als JPG (veel kleiner); de plattegrond blijft PNG (scherpe lijnen).
+function imageToDataUrl(img, asJpg){
   const c = document.createElement('canvas');
   c.width = img.naturalWidth; c.height = img.naturalHeight;
   c.getContext('2d').drawImage(img, 0, 0);
-  return /^data:image\/jpe?g/i.test(img.src) ? c.toDataURL('image/jpeg', 0.92) : c.toDataURL('image/png');
+  return (asJpg || /^data:image\/jpe?g/i.test(img.src)) ? c.toDataURL('image/jpeg', 0.9) : c.toDataURL('image/png');
 }
 window.boxmapperEmbed = {
   // Project inladen dat de plugin bij de kaart bewaard heeft.
@@ -1658,7 +1677,7 @@ window.boxmapperEmbed = {
   getChangedImages(){
     return {
       plan:  state.planImgChanged  && state.planImg  ? imageToDataUrl(state.planImg)  : '',
-      photo: state.photoImgChanged && state.photoImg ? imageToDataUrl(state.photoImg) : '',
+      photo: state.photoImgChanged && state.photoImg ? imageToDataUrl(state.photoImg, true) : '',
     };
   },
   // Na opslaan: concept weg; vanaf nu hoort het werk bij birdview newBv.

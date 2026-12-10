@@ -111,27 +111,71 @@ function svgml_render_birdview_page( $map_id ) {
             location.href = baseUrl + '&bv=' + this.value;
         });
 
+        // Stuurt een lange tekst in stukken van 300 kB naar de server (zie
+        // svgml_ajax_birdview_chunk in includes/ajax.php). Nodig omdat sommige
+        // servers admin-ajax-verzoeken boven ±1 MB weigeren (HTTP 413).
+        // Geeft een promise met het token terug ('' bij een lege tekst).
+        var CHUNK = 300 * 1024;
+        function sendInChunks(text, label) {
+            var d = $.Deferred();
+            if (!text) return d.resolve('').promise();
+            var token = Array.from(crypto.getRandomValues(new Uint8Array(16)), function(b) {
+                return ('0' + b.toString(16)).slice(-2);
+            }).join('');
+            var parts = Math.ceil(text.length / CHUNK), i = 0;
+            (function next() {
+                if (i >= parts) return d.resolve(token);
+                $status.text('Bezig met uploaden: ' + label + ' ' + Math.round(100 * i / parts) + '%');
+                $.post(svgmlAdmin.ajaxUrl, {
+                    action: 'svgml_birdview_chunk',
+                    nonce:  svgmlAdmin.nonce,
+                    token:  token,
+                    index:  i,
+                    data:   text.substr(i * CHUNK, CHUNK)
+                }).done(function(res) {
+                    if (!res || !res.success) return d.reject((res && res.data) || 'onbekende fout');
+                    i++; next();
+                }).fail(function(xhr) {
+                    d.reject('HTTP ' + xhr.status);
+                });
+            })();
+            return d.promise();
+        }
+
         // opts.asLayer = vinkje "Voeg toe als nieuwe verdieping of viewpoint" in de tool.
         function save(opts) {
             if (saving || !api()) return;
             opts = opts || {};
-            var svg = api().buildSvg(); // toont zelf een melding als er iets ontbreekt
+            // De foto gaat als los bestand mee; de server vult de plaatshouder in met
+            // de URL van de foto (zie svgml_ajax_birdview_save). Zo blijft de SVG klein.
+            var svg = api().buildSvg({ photoHref: '__SVGML_PHOTO__' }); // toont zelf een melding als er iets ontbreekt
             if (!svg) return;
             var images = api().getChangedImages();
 
             saving = true;
-            $status.text('Bezig met opslaan…');
+            var tokens = {};
 
-            $.post(svgmlAdmin.ajaxUrl, {
-                action:      'svgml_birdview_save',
-                nonce:       svgmlAdmin.nonce,
-                map_id:      svgmlAdmin.mapId,
-                svg:         svg,
-                project:     JSON.stringify(api().getProject()),
-                plan_image:  images.plan,
-                photo_image: images.photo,
-                edit_att:    editAtt,
-                as_layer:    opts.asLayer ? 1 : 0
+            // Eerst de grote velden in stukken, daarna één kleine opslaan-aanvraag.
+            sendInChunks(svg, 'SVG').then(function(t) {
+                tokens.svg = t;
+                return sendInChunks(images.plan, 'plattegrond');
+            }).then(function(t) {
+                tokens.plan = t;
+                return sendInChunks(images.photo, 'birdview');
+            }).then(function(t) {
+                tokens.photo = t;
+                $status.text('Bezig met opslaan…');
+                return $.post(svgmlAdmin.ajaxUrl, {
+                    action:            'svgml_birdview_save',
+                    nonce:             svgmlAdmin.nonce,
+                    map_id:            svgmlAdmin.mapId,
+                    svg_token:         tokens.svg,
+                    plan_image_token:  tokens.plan,
+                    photo_image_token: tokens.photo,
+                    project:           JSON.stringify(api().getProject()),
+                    edit_att:          editAtt,
+                    as_layer:          opts.asLayer ? 1 : 0
+                });
             }).done(function(res) {
                 if (!res || !res.success) {
                     $status.text('Opslaan mislukt: ' + ((res && res.data) || 'onbekende fout'));
@@ -157,9 +201,9 @@ function svgml_render_birdview_page( $map_id ) {
                 var what = d.mode === 'new_layer' ? 'Toegevoegd als nieuwe laag "' + d.label + '"'
                                                   : 'Opgeslagen in de kaart (' + d.label + ')';
                 $status.text(what + ': ' + d.count + ' vlakken ingelezen. Koppel ze bij Data per vlak.' + d.notice);
-            }).fail(function(xhr) {
-                // 413 = te groot voor de server (meestal een grote foto)
-                $status.text('Opslaan mislukt (HTTP ' + xhr.status + ')' + (xhr.status === 413 ? ': de afbeelding is te groot voor de server.' : '.'));
+            }).fail(function(err) {
+                // err = foutmelding uit sendInChunks, of het xhr-object van de laatste aanvraag
+                $status.text('Opslaan mislukt: ' + (typeof err === 'string' ? err : 'HTTP ' + err.status));
             }).always(function() {
                 saving = false;
             });

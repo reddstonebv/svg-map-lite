@@ -213,7 +213,9 @@ function svgml_parse_svg_ids( $attachment_id ) {
         return new WP_Error( 'svgml_empty', 'SVG-bestand is leeg of kon niet worden gelezen.' );
     }
 
-    $svg_xml = simplexml_load_string( $svg_content, 'SimpleXMLElement', LIBXML_NOERROR );
+    // LIBXML_PARSEHUGE: een ingesloten foto (data-URL in één attribuut) kan groter
+    // zijn dan de standaardgrens van libxml (10 MB); zonder deze vlag faalt het lezen.
+    $svg_xml = simplexml_load_string( $svg_content, 'SimpleXMLElement', LIBXML_NOERROR | LIBXML_PARSEHUGE );
 
     if ( ! $svg_xml ) {
         return new WP_Error( 'svgml_invalid', 'SVG kon niet worden verwerkt. Is het een geldig SVG-bestand?' );
@@ -865,12 +867,86 @@ function svgml_birdview_label( $map_id, $att_id ) {
 }
 
 /**
+ * Tijdelijke map voor uploads in stukken (zie svgml_ajax_birdview_chunk()).
+ * Sommige servers weigeren admin-ajax-verzoeken boven ±1 MB (HTTP 413), terwijl
+ * een birdview met foto al snel groter is. De tab stuurt grote velden daarom in
+ * stukken; die worden hier achter elkaar in één tijdelijk bestand geplakt.
+ */
+function svgml_birdview_tmp_path( $token ) {
+    $dir = trailingslashit( wp_upload_dir()['basedir'] ) . 'svgml-tmp';
+    if ( ! is_dir( $dir ) ) {
+        wp_mkdir_p( $dir );
+        // Lege index.php: voorkomt dat de map als lijst te bekijken is.
+        file_put_contents( $dir . '/index.php', "<?php // Silence is golden.\n" );
+    }
+    return $dir . '/' . $token . '.part';
+}
+
+/**
+ * AJAX: één stuk van een groot veld ontvangen.
+ * POST: token (32 hex-tekens, door de browser gekozen), index (0, 1, 2 …), data.
+ * Stuk 0 begint een nieuw bestand, de rest wordt erachter geplakt.
+ */
+add_action( 'wp_ajax_svgml_birdview_chunk', 'svgml_ajax_birdview_chunk' );
+
+function svgml_ajax_birdview_chunk() {
+    check_ajax_referer( 'svgml_admin_nonce', 'nonce' );
+    if ( ! current_user_can( 'manage_options' ) ) {
+        wp_send_json_error( 'Geen rechten om dit uit te voeren.' );
+    }
+
+    // Het token wordt een bestandsnaam: alleen precies 32 hex-tekens toestaan.
+    $token = sanitize_key( $_POST['token'] ?? '' );
+    if ( ! preg_match( '/^[a-f0-9]{32}$/', $token ) ) {
+        wp_send_json_error( 'Ongeldig upload-token.' );
+    }
+    $index = absint( $_POST['index'] ?? 0 );
+    $data  = wp_unslash( $_POST['data'] ?? '' );
+    $path  = svgml_birdview_tmp_path( $token );
+
+    // Bovengrens per veld, zodat niemand de schijf kan volschrijven.
+    if ( $index > 0 && file_exists( $path ) && filesize( $path ) + strlen( $data ) > 150 * MB_IN_BYTES ) {
+        wp_send_json_error( 'Bestand is te groot.' );
+    }
+    if ( false === file_put_contents( $path, $data, $index > 0 ? FILE_APPEND : 0 ) ) {
+        wp_send_json_error( 'Tijdelijk bestand kon niet worden geschreven.' );
+    }
+    wp_send_json_success();
+}
+
+/**
+ * Leest een veld van de opslaan-aanvraag: uit de tijdelijke stukken als
+ * '{veld}_token' is meegestuurd, anders gewoon uit $_POST (kleine aanvragen).
+ * Het tijdelijke bestand wordt meteen verwijderd. Ruimt ook oude restanten op
+ * van afgebroken uploads (ouder dan een dag).
+ */
+function svgml_birdview_take_field( $field ) {
+    $token = sanitize_key( $_POST[ $field . '_token' ] ?? '' );
+    if ( '' === $token ) {
+        return wp_unslash( $_POST[ $field ] ?? '' );
+    }
+    if ( ! preg_match( '/^[a-f0-9]{32}$/', $token ) ) {
+        return '';
+    }
+    $path  = svgml_birdview_tmp_path( $token );
+    $value = file_exists( $path ) ? (string) file_get_contents( $path ) : '';
+    if ( file_exists( $path ) ) unlink( $path );
+
+    foreach ( (array) glob( dirname( $path ) . '/*.part' ) as $old ) {
+        if ( $old && filemtime( $old ) < time() - DAY_IN_SECONDS ) unlink( $old );
+    }
+    return $value;
+}
+
+/**
  * AJAX: BIRDVIEW OPSLAAN IN KAART ("Gebruik deze SVG")
  *
  * Ontvangt vanuit de tab "Birdview maker" (includes/birdview.php):
  *  - svg          de geëxporteerde SVG (tekst)
  *  - project      JSON met hoeken, vlakken en afdekvlakken
  *  - plan_image / photo_image  alleen als die afbeelding vervangen is (data-URL)
+ *    (svg, plan_image en photo_image mogen ook als '{veld}_token' komen: dan zijn
+ *    ze eerst in stukken geüpload, zie svgml_ajax_birdview_chunk())
  *  - edit_att     de SVG-bijlage die nu in de tool open staat (0 = nieuw)
  *  - as_layer     '1' = als nieuwe laag (verdieping/viewpoint) toevoegen
  *
@@ -903,8 +979,14 @@ function svgml_ajax_birdview_save() {
 
     // ── SVG controleren ──────────────────────────────────────────────────────
     // wp_unslash(): WordPress voegt backslashes toe aan $_POST; die halen we weg.
-    $svg = wp_unslash( $_POST['svg'] ?? '' );
-    if ( '' === trim( $svg ) || ! simplexml_load_string( $svg, 'SimpleXMLElement', LIBXML_NOERROR ) ) {
+    // Alle velden meteen inlezen: zo worden tijdelijke stukken altijd opgeruimd,
+    // ook als het opslaan hieronder met een foutmelding stopt.
+    $svg         = svgml_birdview_take_field( 'svg' );
+    $image_input = [
+        'plan'  => svgml_birdview_take_field( 'plan_image' ),
+        'photo' => svgml_birdview_take_field( 'photo_image' ),
+    ];
+    if ( '' === trim( $svg ) || ! simplexml_load_string( $svg, 'SimpleXMLElement', LIBXML_NOERROR | LIBXML_PARSEHUGE ) ) {
         wp_send_json_error( 'De SVG is leeg of ongeldig.' );
     }
     // De tool maakt alleen <image>, <g>, <polygon> en <path>. Scripts, event-
@@ -968,7 +1050,7 @@ function svgml_ajax_birdview_save() {
         $meta_key = $kind . '_attachment_id';
         $clean[ $meta_key ] = (int) ( $base[ $meta_key ] ?? 0 );
 
-        $data_url = wp_unslash( $_POST[ $kind . '_image' ] ?? '' );
+        $data_url = $image_input[ $kind ];
         if ( '' === $data_url ) continue;
 
         $new_img = svgml_birdview_store_image( $data_url, 'birdview-' . $map_id . '-' . $kind );
@@ -977,6 +1059,17 @@ function svgml_ajax_birdview_save() {
         }
         if ( $clean[ $meta_key ] ) $old_images[] = $clean[ $meta_key ];
         $clean[ $meta_key ] = $new_img;
+    }
+
+    // ── Foto-verwijzing invullen ─────────────────────────────────────────────
+    // De tab stuurt de SVG met de plaatshouder __SVGML_PHOTO__ in plaats van de
+    // foto zelf; hier wordt dat de URL van de foto in de mediabibliotheek.
+    if ( false !== strpos( $svg, '__SVGML_PHOTO__' ) ) {
+        $photo_url = $clean['photo_attachment_id'] ? wp_get_attachment_url( $clean['photo_attachment_id'] ) : '';
+        if ( ! $photo_url ) {
+            wp_send_json_error( 'De birdview-foto ontbreekt. Upload de foto opnieuw.' );
+        }
+        $svg = str_replace( '__SVGML_PHOTO__', esc_url( $photo_url ), $svg );
     }
 
     // ── SVG-bestand schrijven ────────────────────────────────────────────────
