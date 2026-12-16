@@ -1013,22 +1013,34 @@ function svgml_get_map_css( $map_id ) {
     $stroke_rgba_full  = svgml_hex_to_rgba( $poly_stroke_color, 0.9 );
     $highlight_rgba    = svgml_hex_to_rgba( $highlight_color, $highlight_opacity );
 
-    $sel_base = implode( ', ', [
+    // Birdview-maker-SVG's: het id staat op een <g> (box-…) en de vormen daarin
+    // (wanden, dak, vloer) hebben geen eigen id. Die herkennen we aan hun class,
+    // zodat andere SVG's met een <g id> (bijv. Illustrator-lagen) niet ineens
+    // randen krijgen.
+    $bv_parts = function( $state ) use ( $p ) {
+        $out = [];
+        foreach ( [ 'wand', 'dak', 'vloer' ] as $part ) {
+            $out[] = "{$p} .svgml-svg g[id]{$state} > .{$part}";
+        }
+        return $out;
+    };
+
+    $sel_base = implode( ', ', array_merge( [
         "{$p} .svgml-poly-region",
         "{$p} .svgml-svg polygon[id]",
         "{$p} .svgml-svg path[id]",
-    ] );
-    $sel_hover = implode( ', ', [
+    ], $bv_parts( '' ) ) );
+    $sel_hover = implode( ', ', array_merge( [
         "{$p} .svgml-poly-region:hover",
         "{$p} .svgml-poly-region.svgml-region-hover",
         "{$p} .svgml-svg polygon[id]:hover",
         "{$p} .svgml-svg path[id]:hover",
-    ] );
-    $sel_active = implode( ', ', [
+    ], $bv_parts( ':hover' ), $bv_parts( '.svgml-region-hover' ) ) );
+    $sel_active = implode( ', ', array_merge( [
         "{$p} .svgml-poly-region.svgml-region-active",
         "{$p} .svgml-svg polygon[id].svgml-region-active",
         "{$p} .svgml-svg path[id].svgml-region-active",
-    ] );
+    ], $bv_parts( '.svgml-region-active' ) ) );
 
     $css_output .= "{$sel_base} { "
                  . "stroke: {$stroke_rgba_half} !important; "
