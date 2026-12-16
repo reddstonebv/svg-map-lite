@@ -144,6 +144,11 @@
   .topbar .right { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; justify-content: flex-end; }
   .topbar .hint-text { margin-left: 0; font-size: 12px; }
   .embed-only { display: none !important; }
+  .lvl { display: inline-flex; align-items: center; gap: 4px; padding: 2px 6px; border: 1px solid var(--border); border-radius: 6px; background: var(--pane); }
+  .lvl input[type=text] { width: 90px; font-size: 12px; }
+  .lvl input[type=range] { width: 90px; }
+  .lvl .pct { font-size: 12px; min-width: 34px; text-align: right; }
+  #boxlist select { font-size: 12px; }
   body.embed .embed-only { display: inline-flex !important; }
   body.embed .standalone-only { display: none !important; }
 
@@ -392,7 +397,14 @@
     <span class="group-lbl">Volgend vlak</span>
     <input type="text" id="nextId" value="01" style="width:70px">
     <label class="lbl" title="Vulkleur">vul <input type="color" id="nextColor" value="#d97757"></label>
+    <label class="lbl" title="Hoogte van het volgende vlak (zie Niveaus)">hoogte <select id="nextLevel"><option value="">Dak (100%)</option></select></label>
     <label class="lbl" title="Randkleur (leeg = zelfde als vul)"><input type="checkbox" id="nextStrokeOn"> rand <input type="color" id="nextStroke" value="#2f3137"></label>
+  </div>
+
+  <div class="group" data-steps="5 6" title="Delen van het gebouw die lager (of hoger) zijn dan het dak waarop je de 4 dak-hoeken klikte. Hoogte = percentage van die dakhoogte; kies per vlak het niveau.">
+    <span class="group-lbl">Niveaus</span>
+    <span id="levelList" style="display:inline-flex; gap:6px; flex-wrap:wrap;"></span>
+    <button class="alt tiny" id="addLevel">+ niveau</button>
   </div>
 
   <div class="group" data-steps="3 4 5">
@@ -488,7 +500,7 @@ function writeDraft(){
   try {
     localStorage.setItem(DRAFT_KEY, JSON.stringify({ bv: state.draftBv || 0, project: {
       planCorners: state.planCorners, photoCorners: state.photoCorners,
-      photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null } }));
+      photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null, levels: state.levels } }));
   } catch(e){ console.warn('draft', e); }
 }
 function clearDraft(){
@@ -508,6 +520,7 @@ const state = {
   mode: 'corners',
   drawStart: null, dragNow: null,
   polyPts: [],
+  levels: [],    // hoogteniveaus: [{id, name, pct}] (zie boxHr)
   covers: [],    // afdekvlakken in foto-coördinaten: [[x,y],...] per vlak
   coverPts: [],  // afdekvlak dat nu getekend wordt
   dragCorner: null, dragBoxPt: null,
@@ -883,6 +896,8 @@ function addBox(points){
   const stroke = useStroke ? document.getElementById('nextStroke').value : null;
   const box = { id, color, points };
   if (stroke) box.stroke = stroke;
+  const lvl = document.getElementById('nextLevel').value;
+  if (lvl) box.level = lvl;
   state.boxes.push(box);
   const m = id.match(/^(\d+)$/);
   if (m){
@@ -905,12 +920,13 @@ function renderBoxList(){
       <button class="alt tiny" id="bulkResetStroke">rand = vul</button>
     </span>`;
   if (!n){ el.innerHTML = `<h3>Vlakken <span class="count">0</span>${bulk}</h3><div class="empty" style="position:static;padding:20px">nog geen vlakken</div>`; bindBulk(); return; }
-  let h = `<h3>Vlakken <span class="count">${n}</span>${bulk}</h3><table><thead><tr><th>vul</th><th>rand</th><th>id</th><th>type</th><th>punten</th><th></th></tr></thead><tbody>`;
+  let h = `<h3>Vlakken <span class="count">${n}</span>${bulk}</h3><table><thead><tr><th>vul</th><th>rand</th><th>id</th><th>hoogte</th><th>type</th><th>punten</th><th></th></tr></thead><tbody>`;
   state.boxes.forEach((b,i)=>{
     h += `<tr>
       <td><input type="color" class="rowColor" value="${b.color}" onchange="setBoxFill(${i}, this.value)"></td>
       <td><input type="color" class="rowColor" value="${getStroke(b)}" onchange="setBoxStroke(${i}, this.value)"></td>
       <td><b>${b.id}</b></td>
+      <td><select onchange="setBoxLevel(${i}, this.value)">${levelOptions(b.level)}</select></td>
       <td>${b.points.length===4?'rect':'poly'}</td>
       <td>${b.points.length}</td>
       <td>
@@ -931,6 +947,48 @@ function bindBulk(){
   if (s) s.onchange = e => { state.boxes.forEach(b => b.stroke = e.target.value); renderBoxList(); drawAll(); saveLS(); };
   if (rb) rb.onclick = () => { state.boxes.forEach(b => delete b.stroke); renderBoxList(); drawAll(); saveLS(); };
 }
+function levelOptions(selected){
+  const esc = t => String(t).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+  return `<option value="">Dak (100%)</option>` + state.levels.map(l =>
+    `<option value="${esc(l.id)}"${l.id === selected ? ' selected' : ''}>${esc(l.name)} (${l.pct}%)</option>`).join('');
+}
+window.setBoxLevel = (i, v) => { if (v) state.boxes[i].level = v; else delete state.boxes[i].level; drawAll(); saveLS(); };
+function renderLevels(){
+  const list = document.getElementById('levelList');
+  list.innerHTML = '';
+  state.levels.forEach(l => {
+    const row = document.createElement('span');
+    row.className = 'lvl';
+    row.innerHTML = `<input type="text"><input type="range" min="0" max="150" step="1"><span class="pct"></span><button class="danger tiny" title="Niveau verwijderen">×</button>`;
+    const [name, range, pct, del] = row.children;
+    name.value = l.name; range.value = l.pct; pct.textContent = l.pct + '%';
+    name.onchange = () => { l.name = name.value || l.name; renderLevelSelects(); saveLS(); };
+    range.oninput = () => { l.pct = +range.value; pct.textContent = l.pct + '%'; drawAll(); };
+    range.onchange = () => { renderLevelSelects(); saveLS(); };
+    del.onclick = () => {
+      state.levels = state.levels.filter(x => x !== l);
+      state.boxes.forEach(b => { if (b.level === l.id) delete b.level; }); // terug naar het dak
+      renderLevels(); drawAll(); saveLS();
+    };
+    list.appendChild(row);
+  });
+  renderLevelSelects();
+}
+function renderLevelSelects(){
+  const next = document.getElementById('nextLevel');
+  const cur = next.value;
+  next.innerHTML = levelOptions(cur);
+  renderBoxList();
+}
+document.getElementById('addLevel').onclick = () => {
+  const n = state.levels.length + 1;
+  const l = { id: 'n' + Date.now().toString(36), name: 'Niveau ' + n, pct: 66 };
+  state.levels.push(l);
+  renderLevels();
+  document.getElementById('nextLevel').value = l.id; // nieuwe vlakken krijgen meteen dit niveau
+  drawAll(); saveLS();
+};
+
 window.setBoxFill = (i, v) => { state.boxes[i].color = v; drawAll(); saveLS(); };
 window.setBoxStroke = (i, v) => { state.boxes[i].stroke = v; drawAll(); saveLS(); };
 
@@ -949,6 +1007,7 @@ document.getElementById('clearAll').onclick = () => {
   if (!confirm('ALLES wissen? Plattegrond, foto, hoeken én vlakken.')) return;
   clearDraft(); // embed: ook het concept in deze browser weg
   state.crop = null; syncCropBox();
+  state.levels = []; renderLevels();
   state.planImg = null; state.photoImg = null;
   state.covers = []; state.coverPts = [];
   state.planCorners = []; state.photoCorners = []; state.photoRoofCorners = [];
@@ -1006,6 +1065,26 @@ function getH(){
   }
   return null;
 }
+// Hoogteniveaus. De 4 dak-hoeken bepalen het dak (100%). Een vlak met een
+// niveau van bijv. 66% krijgt een dak op 2/3 van die hoogte: de hoeken van dat
+// niveau liggen op de lijn vloer-hoek → dak-hoek, en daaruit volgt een eigen
+// homografie. ponytail: lineair op die lijn in de foto, dus het perspectief
+// langs de verticale rand wordt verwaarloosd (klein bij drone-/luchtfoto's);
+// het percentage stel je op het oog bij, wat dat compenseert.
+function levelPct(b){
+  const l = b.level ? state.levels.find(l => l.id === b.level) : null;
+  return l ? l.pct : 100;
+}
+function boxHr(b, Hr){
+  const pct = levelPct(b);
+  if (pct === 100 || !Hr) return Hr;
+  const t = pct / 100;
+  const pts = state.photoCorners.map((g, i) => {
+    const r = state.photoRoofCorners[i];
+    return [g[0] + t*(r[0]-g[0]), g[1] + t*(r[1]-g[1])];
+  });
+  return homography(state.planCorners, pts);
+}
 function getHroof(){
   if (state.planCorners.length===4 && state.photoRoofCorners.length===4){
     return homography(state.planCorners, state.photoRoofCorners);
@@ -1056,7 +1135,7 @@ function real3DFaces(sorted, Hr, showFloor, showWalls, showRoof){
   });
   const out = new Map();
   [...sorted].reverse().forEach(({b, fp})=>{          // sorted = achter→voor, dus omdraaien
-    const rp = b.points.map(([x,y])=>applyH(Hr, x, y));
+    const rp = b.points.map(([x,y])=>applyH(boxHr(b, Hr), x, y));
     const faces = [];
     if (showRoof) faces.push({kind:'dak', pts: rp});
     if (showWalls){
@@ -1183,7 +1262,7 @@ function drawAll(){
           return;
         }
 
-        const rp = b.points.map(([x,y])=>applyH(Hr, x, y));
+        const rp = b.points.map(([x,y])=>applyH(boxHr(b, Hr), x, y));
 
         if (faces3D){
           faces3D.get(b).faces.forEach(f=> drawMulti(ctxPhoto, f.mp, fillColor, op*FACE_OPACITY[f.kind], lwPhoto, strokeColor));
@@ -1365,7 +1444,7 @@ function buildSvg(opts){
       svg += `  <polygon id="box-${b.id}" points="${fmt(fp)}" fill="${b.color}" fill-opacity="0.20" stroke="${getStroke(b)}" stroke-width="2"/>\n`;
       return;
     }
-    const rp = b.points.map(([x,y])=>applyH(Hr, x, y));
+    const rp = b.points.map(([x,y])=>applyH(boxHr(b, Hr), x, y));
     svg += `  <g id="box-${b.id}">\n`;
     // wanden (alleen camera-facing)
     for (let i=0;i<fp.length;i++){
@@ -1413,7 +1492,7 @@ async function idbDel(key){ const db = await idbOpen(); return new Promise((res,
 const LS_KEY = 'boxmapper.project.v3';
 function saveLS(){
   if (EMBED){ state.dirty = true; writeDraft(); return; } // embed: opslaan gaat via de plugin
-  const data = { planCorners: state.planCorners, photoCorners: state.photoCorners, photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null };
+  const data = { planCorners: state.planCorners, photoCorners: state.photoCorners, photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null, levels: state.levels };
   try { localStorage.setItem(LS_KEY, JSON.stringify(data)); } catch(e){ console.warn('saveLS', e); }
 }
 async function loadAll(){
@@ -1427,6 +1506,7 @@ async function loadAll(){
       state.photoRoofCorners = d.photoRoofCorners || [];
       state.covers = d.covers || [];
       state.crop = d.crop || null; syncCropBox();
+      state.levels = d.levels || []; renderLevels();
     }
   } catch(e){ console.warn(e); }
   try {
@@ -1456,7 +1536,7 @@ async function loadAll(){
 }
 
 document.getElementById('saveJson').onclick = () => {
-  const d = { planCorners: state.planCorners, photoCorners: state.photoCorners, photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null };
+  const d = { planCorners: state.planCorners, photoCorners: state.photoCorners, photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null, levels: state.levels };
   const blob = new Blob([JSON.stringify(d, null, 2)], {type:'application/json'});
   const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download='boxmapper-3d-project.json'; a.click();
 };
@@ -1472,6 +1552,7 @@ document.getElementById('loadJson').onchange = e => {
       state.boxes = d.boxes || [];
       state.covers = d.covers || [];
       state.crop = d.crop || null; syncCropBox();
+      state.levels = d.levels || []; renderLevels();
       renderBoxList(); updateStep(); drawAll(); saveLS();
     } catch(err){ alert('Ongeldig JSON'); }
   };
@@ -1681,6 +1762,7 @@ window.boxmapperEmbed = {
     state.boxes = p.boxes || [];
     state.covers = p.covers || [];
     state.crop = p.crop || null; syncCropBox();
+    state.levels = p.levels || []; renderLevels();
     const load = (url, target) => new Promise(res => {
       if (!url) return res();
       const img = new Image();
@@ -1703,7 +1785,7 @@ window.boxmapperEmbed = {
   },
   getProject(){
     return { planCorners: state.planCorners, photoCorners: state.photoCorners,
-             photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null };
+             photoRoofCorners: state.photoRoofCorners, boxes: state.boxes, covers: state.covers, crop: state.crop || null, levels: state.levels };
   },
   buildSvg,
   // Alleen afbeeldingen die sinds het laden/opslaan vervangen zijn (scheelt uploaden).

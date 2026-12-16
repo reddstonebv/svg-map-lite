@@ -1042,7 +1042,7 @@ function svgml_ajax_birdview_save() {
     // open stond (zo deelt een nieuw viewpoint de plattegrond met het origineel).
     $base  = $edit_att ? $projects[ $edit_att ] : [];
     $clean = [];
-    foreach ( [ 'planCorners', 'photoCorners', 'photoRoofCorners', 'boxes', 'covers' ] as $key ) {
+    foreach ( [ 'planCorners', 'photoCorners', 'photoRoofCorners', 'boxes', 'covers', 'levels' ] as $key ) {
         $clean[ $key ] = ( isset( $project[ $key ] ) && is_array( $project[ $key ] ) ) ? $project[ $key ] : [];
     }
     // Uitsnede: [x, y, breedte, hoogte] in foto-pixels, of geen.
