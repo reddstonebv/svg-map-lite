@@ -1135,6 +1135,27 @@ function svgml_ajax_birdview_save() {
         update_post_meta( $map_id, '_svgml_svg_ids', array_values( array_unique( $union ) ) );
     }
 
+    // ── Automatisch koppelen ─────────────────────────────────────────────────
+    // In de Birdview maker krijgen vlakken het feed-ID als naam (box-4391 = het
+    // object met id 4391). Vlakken die nog niet gekoppeld zijn, koppelen we
+    // daarom meteen; bestaande koppelingen blijven altijd ongemoeid. Alleen bij
+    // een JSON-kaart (handmatige kaarten gebruiken geen koppeling).
+    if ( 'manual' !== get_post_meta( $map_id, '_svgml_map_mode', true ) ) {
+        $mapping = get_post_meta( $map_id, '_svgml_id_mapping', true );
+        if ( ! is_array( $mapping ) ) $mapping = [];
+        $linked = 0;
+        foreach ( $parsed['ids'] as $svg_id ) {
+            if ( isset( $mapping[ $svg_id ] ) || ! preg_match( '/^box-(.+)$/', $svg_id, $m ) ) continue;
+            $mapping[ $svg_id ] = sanitize_text_field( $m[1] );
+            $linked++;
+        }
+        if ( $linked ) {
+            update_post_meta( $map_id, '_svgml_id_mapping', $mapping );
+            delete_transient( 'svgml_json_cache_' . $map_id );
+            $notice .= ' ' . $linked . ' vlakken automatisch gekoppeld aan het feed-ID uit hun naam.';
+        }
+    }
+
     // ── Project bewaren onder deze SVG ───────────────────────────────────────
     $projects[ $target ] = $clean;
     update_post_meta( $map_id, '_svgml_birdview_projects', $projects );
