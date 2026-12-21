@@ -16,6 +16,7 @@ SVG Map Lite is een krachtige, lichtgewicht WordPress-plugin waarmee je interact
 - **Aparte Filters Shortcode:** Plaats de filterbalk los van de kaart via `[svg_map_filters id="123"]`, zodat je de kaart en de filters vrij kunt positioneren op je pagina.
 - **Live Preview Styling:** Pas kleuren, randen, hoekradiussen en statuskleuren (bijv. Beschikbaar/Verhuurd/Gereserveerd) direct aan in de admin met een real-time preview.
 - **Import / Export:** Exporteer een volledige kaartconfiguratie als JSON en importeer deze op een andere omgeving (bijv. van lokaal naar productie). Media-koppelingen worden leeggelaten zodat je ze handmatig opnieuw kunt koppelen.
+- **Birdview maker:** Maak van een plattegrond en een luchtfoto een SVG met 3D-vlakken, direct in de plugin (tab *Birdview maker*). Met echte 3D-afdekking, afdekvlakken voor gebouwen op de voorgrond, hoogteniveaus per vlak, een uitsnede, en opslaan als hoofdafbeelding of als extra verdieping/viewpoint. Vlakken met een feed-ID in hun naam (`box-4391`) worden automatisch gekoppeld.
 - **Shortcode Integratie:** Plaats je kaart overal op je website met een simpele shortcode: `[svg_map id="123"]`.
 
 ## 🚀 Installatie
@@ -36,6 +37,10 @@ SVG Map Lite is een krachtige, lichtgewicht WordPress-plugin waarmee je interact
 7. Sla de kaart op, kopieer de `[svg_map id="..."]` shortcode rechtsboven en plak deze op een pagina of in een bericht.
 
 ## 🆕 Recente Updates
+
+- **2.8.x — Birdview maker:** Nieuwe tab die de losse Box Mapper-tool vervangt. De SVG verwijst naar de foto als los bestand (een paar kB in plaats van megabytes in de pagina), uploads gaan in stukken zodat servers met een limiet van ~1 MB geen probleem zijn, en onafgemaakt werk blijft in de browser bewaard. De AI-assistent is verwijderd.
+
+- **Lege velden:** Het infopaneel en de resultatenlijst laten nu ook velden met `0` of `false` weg, naast lege velden.
 
 - **Multi-View Ondersteuning (Many-to-One Mapping):** Meerdere SVG-vlakken kunnen aan hetzelfde JSON-object worden gekoppeld. Klik je op een item in de kaart of resultatenlijst, dan lichten alle bijbehorende vlakken tegelijk op. De editor waarschuwt bij dubbele ID's maar biedt een 'Multi-View toestaan' toggle om dit bewust te overschrijven voor multi-layer kaarten.
 

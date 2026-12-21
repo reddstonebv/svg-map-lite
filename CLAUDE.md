@@ -44,6 +44,12 @@ All tabs share `svgml_render_editor_wrapper()` which reads `map_id` from `$_GET[
 - `_svgml_image_attachment_id` — WP attachment ID of background image (image mode)
 - `_svgml_layers` — `array` of layer objects `{name, image_attachment_id, polygons[], stroke_color, stroke_width}`
 - `_svgml_polygons` — legacy single-layer polygons (backward compat, mirrors `layers[0].polygons`)
+- `_svgml_svg_layers` — SVG mode with ≥2 files: `array` of `{name, svg_attachment_id, ids[]}`. With <2 rows the map is a legacy single-file map; `_svgml_svg_attachment_id` mirrors layer 0 and `_svgml_svg_ids` is the union of all layers
+- `_svgml_allow_multiview` — `'1'` allows the same region ID in more than one layer (otherwise the settings save refuses duplicates)
+
+### Birdview maker (see the Birdview section)
+- `_svgml_birdview_projects` — `array` keyed by SVG attachment ID → project `{planCorners, photoCorners, photoRoofCorners, boxes[], covers[], levels[], crop, plan_attachment_id, photo_attachment_id}`
+- `_svgml_birdview_svg_id` — last saved birdview SVG (default when the tab opens)
 
 ### JSON Feed
 - `_svgml_json_url` — URL of the JSON data feed
@@ -95,7 +101,8 @@ Localized via `wp_localize_script('svgml-admin-js', 'svgmlAdmin', ...)` in `svgm
 | `assets/js/panel-renderer.js` | Renders info panel from JSON data |
 | `assets/js/filters.js` | Frontend filter UI and region dimming |
 | `assets/js/panel-builder.js` | Serializes panel builder config to hidden field |
-| `assets/js/utils.js` | Shared helpers (JSON normalization, etc.) |
+| `assets/js/utils.js` | Shared helpers (JSON normalization, `svgml.isEmptyValue()`, etc.) |
+| `assets/birdview/index.html` | Birdview maker tool (standalone HTML, runs in an iframe; own CSS/JS) + `polygon-clipping.umd.min.js` (MIT, third-party, deliberately not in a `vendor/` folder) |
 | `includes/admin-footer.php` | Inline JS: Ctrl+S save, scroll restoration, layer sync |
 
 ## Key PHP Files
@@ -103,7 +110,8 @@ Localized via `wp_localize_script('svgml-admin-js', 'svgmlAdmin', ...)` in `svgm
 | File | Key Functions |
 |------|--------------|
 | `svg-map-lite.php` | CPT registration, tab routing, `svgml_admin_enqueue()`, `svgml_render_editor_wrapper()`, update-checker bootstrap |
-| `includes/ajax.php` | All `wp_ajax_svgml_*` handlers: parse SVG, create/delete map, get JSON, image CRUD |
+| `includes/ajax.php` | All `wp_ajax_svgml_*` handlers: parse SVG, create/delete map, get JSON, image CRUD, Birdview chunk upload + save |
+| `includes/birdview.php` | `svgml_render_birdview_page()` — iframe host page for the Birdview maker, picker for saved birdviews, save/chunk JS |
 | `includes/frontend.php` | Shortcodes, per-map CSS (`svgml_get_map_css()`, `svgml_get_map_root_css()`, `svgml_get_map_style_tag()`), all-maps CSS (`svgml_output_custom_css()`) |
 | `includes/settings.php` | `svgml_render_settings_page()` — handles SVG upload, polygon save, source type |
 | `includes/mapping.php` | `svgml_render_mapping_page()` — JSON mapping + manual data entry |
@@ -115,6 +123,53 @@ Localized via `wp_localize_script('svgml-admin-js', 'svgmlAdmin', ...)` in `svgm
 3. Skips: `''`, `svg`, `svg1`, `layer1`, `Layer_1`
 4. Saves to `_svgml_svg_ids` (post meta) and `_svgml_svg_attachment_id`
 5. Green popup shown; link to Regio Koppeling includes `&map_id=`
+
+## Info panel: empty values
+
+`svgml.isEmptyValue()` (utils.js) decides what the panel and overview skip: `null`, `undefined`,
+`''`, `false` and the number `0` (since 2.8.4). The string `"0"` is still shown. All four empty
+checks in `panel-renderer.js` go through this helper — keep it that way.
+
+## Birdview maker (since 2.8.0)
+
+Turns a floor plan + aerial photo into an SVG with 3D boxes. The tool is a self-contained HTML
+page (`assets/birdview/index.html`) loaded in an iframe on the `svgml-birdview` tab, so its global
+CSS/JS never touches wp-admin. `?embed=1` switches it to embed mode; without it the same file
+works standalone (localStorage/IndexedDB, Export SVG with the photo embedded).
+
+**Embed API** (`window.boxmapperEmbed` in the iframe): `setProject(p, planUrl, photoUrl, bv)`,
+`getProject()`, `buildSvg({photoHref})`, `getChangedImages()`, `markSaved(bv)`, `isDirty()`,
+`resetAsLayer()`. The host page calls these; the tool calls `parent.svgmlBirdviewSave()`.
+
+**Save flow ("Gebruik deze SVG")**
+1. The SVG is built with `photoHref: '__SVGML_PHOTO__'`: the photo is **referenced, not
+   embedded**. The SVG is inlined in the page HTML, so a base64 photo would add megabytes.
+2. SVG, plan and photo (data URLs, photo as JPEG) are sent in 300 kB chunks via
+   `svgml_birdview_chunk` into `uploads/svgml-tmp/{token}.part` — some hosts return HTTP 413 on
+   admin-ajax bodies over ~1 MB. `svgml_birdview_save` then gets `*_token` fields;
+   `svgml_birdview_take_field()` reads and deletes the temp files (stale ones after a day).
+3. The server stores changed images as attachments, replaces the placeholder with the photo
+   URL, writes the SVG (overwrite `edit_att`, or a new attachment), parses IDs with
+   `svgml_parse_svg_ids()` (uses `LIBXML_PARSEHUGE`), and either sets it as the main SVG or —
+   with "Voeg toe als nieuwe verdieping of viewpoint" — appends it to `_svgml_svg_layers`
+   (a single-file map becomes "Laag 1" + the new layer; Multi-View is switched on if IDs repeat).
+4. **Auto-linking (2.8.6):** on JSON maps, unmapped IDs like `box-4391` are added to
+   `_svgml_id_mapping` as `4391`. Existing mappings are never changed.
+
+**SVG structure:** each box is `<g id="box-{id}">` with `<polygon|path class="wand|dak|vloer">`.
+Only the group has an id. The stroke CSS in `svgml_get_map_css()` targets
+`g[id] > .wand/.dak/.vloer` (2.8.7) — by class, so other SVGs with a `<g id>` (Illustrator
+layers) don't suddenly get strokes. Status fills already reach children via `[id].svgml-status-x *`.
+
+**Tool features worth knowing:** drafts in the browser per map (`boxmapper.draft.map{ID}`,
+restored when the tab reopens, cleared after a save); "echt 3D" occlusion and cover polygons
+(afdekvlakken, never exported) via polygon-clipping; height levels per box (`levels[]`, % of
+the roof, `boxHr()`); crop stored as `crop` `[x, y, w, h]` and applied as the SVG viewBox.
+
+**Admin display:** a birdview SVG can't load its photo inside an `<img>`, so the settings
+preview uses `<object>` for birdview SVGs and the overview card uses the birdview photo
+(`medium`) as thumbnail. "Bewerk in Birdview maker" buttons appear next to SVGs that have a
+project in `_svgml_birdview_projects`.
 
 ## Shortcodes
 
@@ -214,9 +269,10 @@ via **Plugin Update Checker (PUC) v5** by Yahnis Elsts.
   on the frontend.
 
 ### How updates are found
-PUC asks the GitHub API for the newest **tag / release** on the repo, reads the
-`Version:` header from `svg-map-lite.php` inside that tag, and compares it to the installed
-version. WordPress then shows the normal "update available" notice in Plugins.
+This repo has **GitHub Releases**, and then PUC only looks at the **latest release** — a tag
+without a release is invisible to client sites (2.8.5 sat unreleased because of this). PUC reads
+the `Version:` header from `svg-map-lite.php` inside that release's tag and compares it to the
+installed version. WordPress then shows the normal "update available" notice in Plugins.
 PUC caches the result for ~12 h; `?puc_debug=1` (as admin) forces a re-check.
 
 ### Release checklist — follow every time
@@ -227,7 +283,9 @@ PUC caches the result for ~12 h; `?puc_debug=1` (as admin) forces a re-check.
 3. Commit and push to `main`.
 4. Create a git tag with the same number, e.g. `git tag 2.0.4 && git push origin 2.0.4`
    (tags are plain numbers here — no `v` prefix; keep it consistent).
-5. Optionally publish a GitHub Release for that tag so the changelog shows up.
+5. **Publish a GitHub Release for that tag — required**, see "How updates are found". Naming
+   follows the existing releases: title `V2.0.4`, tag `2.0.4`, e.g.
+   `gh release create 2.0.4 --repo reddstonebv/svg-map-lite --title "V2.0.4" --notes "" --latest`.
 6. On a test site: Dashboard → Updates → Check again, confirm the new version appears and
    updates cleanly.
 
