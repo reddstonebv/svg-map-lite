@@ -383,6 +383,20 @@ function svgml_render_shortcode( $atts ) {
         return svgml_get_map_style_tag( $map_id ) . $cached_html;
     }
 
+    // ── TOETSENBORD (optioneel, standaard uit) ─────────────────────────────────
+    // Met de filter 'svgml_focusable_regions' (standaard false) krijgt elk
+    // getekend vlak in image-modus tabindex="0", role="button", een
+    // aria-label en een <title> (tooltip bij hover) met de naam van het vlak.
+    // Dan kun je met Tab door de vlakken lopen en met Enter of spatie het
+    // paneel openen (zie frontend.js). Standaard uit, zodat bestaande kaarten
+    // er niet ineens tientallen tab-stops bij krijgen. Aanzetten vanuit een
+    // thema:
+    //   add_filter( 'svgml_focusable_regions', '__return_true' );
+    // De tweede parameter is het kaart-ID, om het per kaart aan te zetten.
+    // LET OP: de HTML gaat 12 uur in de transient; na het aan/uitzetten de
+    // kaart opnieuw opslaan (of svgml_clear_json_cache( $map_id )).
+    $focusable = (bool) apply_filters( 'svgml_focusable_regions', false, $map_id );
+
     // ── BUILD HTML WITH OUTPUT BUFFER ──────────────────────────────────────────
     ob_start();
     ?>
@@ -439,9 +453,21 @@ function svgml_render_shortcode( $atts ) {
                                         return round( $pt['x'], 6 ) . ',' . round( $pt['y'], 6 );
                                     }, $points ) );
                                 ?>
+                                    <?php if ( $focusable ) :
+                                        // Naam van het vlak (zoals in de editor), anders het ID.
+                                        $poly_name = (string) ( ( $poly['name'] ?? '' ) ?: ( $poly['id'] ?? '' ) );
+                                    ?>
+                                    <polygon id="<?php echo $poly_id; ?>"
+                                             points="<?php echo esc_attr( $pts_str ); ?>"
+                                             class="svgml-poly-region"
+                                             tabindex="0"
+                                             role="button"
+                                             aria-label="<?php echo esc_attr( $poly_name ); ?>"><title><?php echo esc_html( $poly_name ); ?></title></polygon>
+                                    <?php else : ?>
                                     <polygon id="<?php echo $poly_id; ?>"
                                              points="<?php echo esc_attr( $pts_str ); ?>"
                                              class="svgml-poly-region" />
+                                    <?php endif; ?>
                                 <?php endforeach; ?>
                             </svg>
                         </div>
@@ -1032,6 +1058,8 @@ function svgml_get_map_css( $map_id ) {
     ], $bv_parts( '' ) ) );
     $sel_hover = implode( ', ', array_merge( [
         "{$p} .svgml-poly-region:hover",
+        // Toetsenbord-focus (alleen bij 'svgml_focusable_regions') ziet eruit als hover.
+        "{$p} .svgml-poly-region:focus-visible",
         "{$p} .svgml-poly-region.svgml-region-hover",
         "{$p} .svgml-svg polygon[id]:hover",
         "{$p} .svgml-svg path[id]:hover",

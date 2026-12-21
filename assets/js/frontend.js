@@ -175,6 +175,15 @@
         }
     });
 
+    // Enter or space on a focusable region (filter 'svgml_focusable_regions')
+    // works like a click: we fire a real click event on the region, so the
+    // capture-phase click handler above does all the work (no second code path).
+    $(document).on('keydown', '.svgml-wrap .svgml-poly-region[tabindex]', function(e) {
+        if (e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault(); // space would otherwise scroll the page
+        this.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+    });
+
 
     // ── HELPER FUNCTIONS ─────────────────────────────────────────────────────────
 
