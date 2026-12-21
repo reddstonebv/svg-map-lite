@@ -1062,6 +1062,8 @@ function svgml_get_map_css( $map_id ) {
         "{$p} .svgml-poly-region:focus-visible",
         "{$p} .svgml-poly-region.svgml-region-hover",
         "{$p} .svgml-svg polygon[id]:hover",
+        // Zelfde gewicht als de basisregel 'polygon[id]', anders wint die de rand.
+        "{$p} .svgml-svg polygon[id]:focus-visible",
         "{$p} .svgml-svg path[id]:hover",
     ], $bv_parts( ':hover' ), $bv_parts( '.svgml-region-hover' ) ) );
     $sel_active = implode( ', ', array_merge( [
